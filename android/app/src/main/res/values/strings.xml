@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DigiGram CRM</string>
+    <string name="title_activity_main">DigiGram CRM</string>
+    <string name="package_name">com.digigram.crm</string>
+    <string name="custom_url_scheme">com.digigram.crm</string>
+</resources>
