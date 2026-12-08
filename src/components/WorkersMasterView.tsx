@@ -477,8 +477,8 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
             Add workers once with role & daily wage, then assign them inside any project role-wise
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="hidden md:inline-flex rounded-xl bg-slate-200/70 p-1">
             <button
               type="button"
               onClick={() => setViewMode('table')}
@@ -501,7 +501,7 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
           <button
             type="button"
             onClick={openNew}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-sm shadow-xs"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-sm shadow-xs"
           >
             <UserPlus className="w-4 h-4" />
             Add Master Worker
@@ -592,8 +592,10 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
             Add workers to your Master Database so you can assign them to any Gram Sabha project.
           </p>
         </div>
-      ) : viewMode === 'table' ? (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      ) : (
+        <>
+          {viewMode === 'table' && (
+            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
@@ -730,8 +732,14 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
             </table>
           </div>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          )}
+        <div
+          className={
+            viewMode === 'table'
+              ? 'grid grid-cols-1 gap-3.5 md:hidden'
+              : 'grid grid-cols-1 lg:grid-cols-2 gap-3.5'
+          }
+        >
           {ledgers.map(({ ledger: l, assignedProjects }) => (
             <div
               key={l.worker.id}
@@ -865,6 +873,7 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
             </div>
           ))}
         </div>
+        </>
       )}
 
       {/* Add / Edit Master Worker Modal */}

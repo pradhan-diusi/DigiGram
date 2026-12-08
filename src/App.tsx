@@ -88,7 +88,7 @@ function AppContent() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
     try {
-      return sessionStorage.getItem(AUTH_SESSION_KEY);
+      return localStorage.getItem(AUTH_SESSION_KEY);
     } catch {
       return null;
     }
@@ -135,7 +135,7 @@ function AppContent() {
     const res = authenticateUser(username, password, rbac.users, rbac.roles);
     if (!res.ok) return res.error;
     try {
-      sessionStorage.setItem(AUTH_SESSION_KEY, res.user.id);
+      localStorage.setItem(AUTH_SESSION_KEY, res.user.id);
     } catch {
       // ignore storage issues
     }
@@ -149,7 +149,7 @@ function AppContent() {
 
   const handleLogout = () => {
     try {
-      sessionStorage.removeItem(AUTH_SESSION_KEY);
+      localStorage.removeItem(AUTH_SESSION_KEY);
     } catch {
       // ignore
     }
@@ -326,14 +326,7 @@ function AppContent() {
   const bgUrl = resolveBackgroundUrl(portalSetup);
 
   if (!currentUser) {
-    return (
-      <LoginScreen
-        portalSetup={portalSetup}
-        syncInfo={store.syncInfo}
-        onSyncNow={store.syncNow}
-        onLogin={handleLogin}
-      />
-    );
+    return <LoginScreen portalSetup={portalSetup} onLogin={handleLogin} />;
   }
 
   return (
@@ -712,15 +705,15 @@ function AppContent() {
         </div>
       </div>
 
-      {/* Bottom Portal Footer — Copyrights, Creator Credit & Cloud Sync Button */}
+      {/* Bottom Portal Footer — Copyrights & Creator hidden on Mobile; Cloud Sync Button always shown */}
       <footer
-        className={`no-print shrink-0 mb-14 md:mb-0 border-t px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs ${
+        className={`no-print shrink-0 mb-14 md:mb-0 border-t px-3 sm:px-5 py-2 flex items-center justify-end md:justify-between gap-2 text-xs ${
           bgUrl
             ? 'bg-white/80 backdrop-blur-md border-white/50 text-slate-700'
             : 'bg-orange-50/90 border-slate-200/80 text-slate-600'
         }`}
       >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium">
+        <div className="hidden md:flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium">
           <span>© {new Date().getFullYear()} DigiGram CRM. All rights reserved.</span>
           <span className="text-slate-400">•</span>
           <span className="font-semibold text-slate-800">Created by : Pradeep Negi</span>

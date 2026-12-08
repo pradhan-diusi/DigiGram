@@ -135,8 +135,8 @@ export const ProjectAttendanceTab: React.FC<ProjectAttendanceTabProps> = ({
               Mark Full, Half, Absent or Overtime for workers assigned to {project.code}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="hidden md:inline-flex rounded-xl bg-slate-200/70 p-1">
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
@@ -156,51 +156,55 @@ export const ProjectAttendanceTab: React.FC<ProjectAttendanceTabProps> = ({
                 <LayoutGrid className="w-3.5 h-3.5" /> Cards
               </button>
             </div>
-            <input
-              type="date"
-              value={haziriDate}
-              onChange={(e) => setHaziriDate(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
-            />
-            <button
-              type="button"
-              onClick={() => setHaziriDate(getTodayISO())}
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
-            >
-              Today
-            </button>
-            {assignedMembers.length > 0 && (
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <input
+                type="date"
+                value={haziriDate}
+                onChange={(e) => setHaziriDate(e.target.value)}
+                className="flex-1 sm:flex-none px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+              />
               <button
                 type="button"
-                onClick={() => {
-                  for (const { assignment, worker } of assignedMembers) {
-                    const existing = dayAttendanceMap.get(worker.id);
-                    if (!existing) {
-                      onMarkAttendance({
-                        projectId: project.id,
-                        workerId: worker.id,
-                        date: haziriDate,
-                        status: 'Full',
-                        dailyWageApplied: assignment.dailyWage,
-                        overtimeBonus: 0,
-                        taskNote: '',
-                      });
-                    }
-                  }
-                }}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                title="Mark all unmarked workers as Full Day"
+                onClick={() => setHaziriDate(getTodayISO())}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 shrink-0"
               >
-                <CheckCheck className="w-3.5 h-3.5" /> Mark All Full
+                Today
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onGoToTeam}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 text-xs font-semibold"
-            >
-              <UserPlus className="w-3.5 h-3.5" /> Team
-            </button>
+            </div>
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+              {assignedMembers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    for (const { assignment, worker } of assignedMembers) {
+                      const existing = dayAttendanceMap.get(worker.id);
+                      if (!existing) {
+                        onMarkAttendance({
+                          projectId: project.id,
+                          workerId: worker.id,
+                          date: haziriDate,
+                          status: 'Full',
+                          dailyWageApplied: assignment.dailyWage,
+                          overtimeBonus: 0,
+                          taskNote: '',
+                        });
+                      }
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  title="Mark all unmarked workers as Full Day"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" /> Mark All Full
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onGoToTeam}
+                className="inline-flex items-center justify-center gap-1 px-3 py-2.5 sm:py-2 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 text-xs font-bold"
+              >
+                <UserPlus className="w-3.5 h-3.5" /> Manage Team
+              </button>
+            </div>
           </div>
         </div>
 
@@ -243,8 +247,10 @@ export const ProjectAttendanceTab: React.FC<ProjectAttendanceTabProps> = ({
             <UserPlus className="w-4 h-4" /> Go to Team & Assign Workers
           </button>
         </div>
-      ) : viewMode === 'table' ? (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      ) : (
+        <>
+          {viewMode === 'table' && (
+            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
@@ -379,8 +385,14 @@ export const ProjectAttendanceTab: React.FC<ProjectAttendanceTabProps> = ({
             </table>
           </div>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          )}
+        <div
+          className={
+            viewMode === 'table'
+              ? 'grid grid-cols-1 gap-3 md:hidden'
+              : 'grid grid-cols-1 md:grid-cols-2 gap-3'
+          }
+        >
           {assignedMembers.map(({ assignment, worker }) => {
             const rec = dayAttendanceMap.get(worker.id);
             return (
@@ -430,29 +442,29 @@ export const ProjectAttendanceTab: React.FC<ProjectAttendanceTabProps> = ({
                   <button
                     type="button"
                     onClick={() => handleQuickMark(worker, assignment, 'Full')}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition-colors ${
+                    className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition-colors ${
                       rec?.status === 'Full'
                         ? 'bg-emerald-600 text-white border-emerald-600'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50'
                     }`}
                   >
-                    Full (1.0)
+                    Full
                   </button>
                   <button
                     type="button"
                     onClick={() => handleQuickMark(worker, assignment, 'Half')}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition-colors ${
+                    className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition-colors ${
                       rec?.status === 'Half'
                         ? 'bg-amber-500 text-white border-amber-500'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50'
                     }`}
                   >
-                    Half (0.5)
+                    Half
                   </button>
                   <button
                     type="button"
                     onClick={() => handleQuickMark(worker, assignment, 'Absent')}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition-colors ${
+                    className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition-colors ${
                       rec?.status === 'Absent'
                         ? 'bg-rose-600 text-white border-rose-600'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-rose-50'
@@ -463,7 +475,7 @@ export const ProjectAttendanceTab: React.FC<ProjectAttendanceTabProps> = ({
                   <button
                     type="button"
                     onClick={() => openOtDialog(worker, assignment)}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition-colors ${
+                    className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition-colors ${
                       rec?.status === 'Overtime'
                         ? 'bg-indigo-600 text-white border-indigo-600'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50'
@@ -473,15 +485,30 @@ export const ProjectAttendanceTab: React.FC<ProjectAttendanceTabProps> = ({
                   </button>
                 </div>
 
-                {rec?.taskNote && (
-                  <p className="text-[11px] text-slate-500 mt-2 bg-slate-50 px-2.5 py-1 rounded-lg">
-                    Work: {rec.taskNote}
-                  </p>
+                {rec && (
+                  <input
+                    type="text"
+                    value={rec.taskNote ?? ''}
+                    placeholder="Add work note (optional)..."
+                    onChange={(e) => {
+                      onMarkAttendance({
+                        projectId: project.id,
+                        workerId: worker.id,
+                        date: haziriDate,
+                        status: rec.status,
+                        dailyWageApplied: rec.dailyWageApplied,
+                        overtimeBonus: rec.overtimeBonus,
+                        taskNote: e.target.value,
+                      });
+                    }}
+                    className="w-full mt-2.5 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none"
+                  />
                 )}
               </div>
             );
           })}
         </div>
+        </>
       )}
 
       {/* OT / Custom Wage Modal */}

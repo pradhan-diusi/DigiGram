@@ -670,7 +670,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+              <div className="hidden md:inline-flex rounded-xl bg-slate-200/70 p-1">
                 <button
                   type="button"
                   onClick={() => setViewMode('table')}
@@ -693,7 +693,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setBulkUploadOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-semibold text-sm shadow-xs transition-colors"
+                className="hidden md:inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-semibold text-sm shadow-xs transition-colors"
               >
                 <Upload className="w-4 h-4 text-orange-600" />
                 Upload Excel / CSV
@@ -701,7 +701,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <button
                 type="button"
                 onClick={openNew}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-sm shadow-xs transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-sm shadow-xs transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 Start New Project
@@ -709,30 +709,31 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-            <div className="flex items-center gap-2 overflow-x-auto">
-              {(['ALL', ...STATUS_OPTIONS] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
-                    statusFilter === st
-                      ? 'bg-orange-600 text-white border-orange-600'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {st === 'ALL' ? 'All Projects' : st}
-                </button>
-              ))}
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 pb-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold text-slate-500 uppercase shrink-0">Status:</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | 'ALL')}
+                aria-label="Filter projects by status"
+                className="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-orange-500 outline-none"
+              >
+                <option value="ALL">All Projects</option>
+                {STATUS_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
             </div>
             {projectPlanningYears.length > 0 && (
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold text-slate-500 uppercase">Plan Year:</span>
+                <span className="text-[11px] font-bold text-slate-500 uppercase shrink-0">Year:</span>
                 <select
                   value={yearListFilter}
                   onChange={(e) => setYearListFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                  aria-label="Filter projects by planning year"
+                  className="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-orange-500 outline-none"
                 >
                   <option value="ALL">All Years</option>
                   {projectPlanningYears.map((yr) => (
@@ -770,8 +771,10 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 Create a new Gram Sabha work project to start tracking.
               </p>
             </div>
-          ) : viewMode === 'table' ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          ) : (
+            <>
+              {viewMode === 'table' && (
+                <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm border-collapse">
                   <thead>
@@ -901,8 +904,14 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 </table>
               </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              )}
+              <div
+                className={
+                  viewMode === 'table'
+                    ? 'grid grid-cols-1 gap-3.5 md:hidden'
+                    : 'grid grid-cols-1 md:grid-cols-2 gap-4'
+                }
+              >
               {filtered.map((proj) => {
                 const summary = computeProjectSummary(proj, data);
                 const teamCount = data.assignments.filter((a) => a.projectId === proj.id).length;
@@ -1018,26 +1027,26 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="grid grid-cols-3 sm:flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => onOpenProject(proj.id, 'attendance')}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-orange-50 hover:text-orange-700 text-slate-700"
+                          className="py-2 px-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-orange-50 hover:text-orange-700 text-slate-700 text-center"
                         >
                           Haziri
                         </button>
                         <button
                           type="button"
                           onClick={() => onOpenProject(proj.id, 'expenses')}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-orange-50 hover:text-orange-700 text-slate-700"
+                          className="py-2 px-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-orange-50 hover:text-orange-700 text-slate-700 text-center"
                         >
                           Expenses
                         </button>
                         <button
                           type="button"
                           onClick={() => onOpenProject(proj.id, 'payments')}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-orange-50 hover:text-orange-700 text-slate-700"
+                          className="py-2 px-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-orange-50 hover:text-orange-700 text-slate-700 text-center"
                         >
                           Payments
                         </button>
@@ -1046,7 +1055,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenProject(proj.id, 'overview')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 hover:bg-orange-700 text-white transition-colors"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-colors"
                       >
                         Open Project <ArrowRight className="w-3.5 h-3.5" />
                       </button>
@@ -1055,6 +1064,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 );
               })}
             </div>
+            </>
           )}
         </div>
       )}

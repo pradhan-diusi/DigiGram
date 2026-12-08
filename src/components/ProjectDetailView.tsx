@@ -202,7 +202,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         </div>
 
         {/* Sub-Tabs Navigation */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-slate-100">
+        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-slate-100 pb-0.5">
           {SUB_TABS.map((t) => {
             const active = activeSubTab === t.id;
             return (
@@ -210,7 +210,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => onChangeSubTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 ${
                   active
                     ? 'bg-orange-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -222,6 +222,26 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             );
           })}
         </div>
+
+        {/* Mobile Quick-Jump Actions */}
+        {activeSubTab === 'overview' && (
+          <div className="grid grid-cols-2 gap-2 sm:hidden pt-1">
+            <button
+              type="button"
+              onClick={() => onChangeSubTab('attendance')}
+              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-xs"
+            >
+              <ClipboardCheck className="w-4 h-4" /> Mark Attendance
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeSubTab('expenses')}
+              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-orange-600 text-white text-xs font-bold shadow-xs"
+            >
+              <Receipt className="w-4 h-4" /> Add / View Bills
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Sub-Tab Content */}

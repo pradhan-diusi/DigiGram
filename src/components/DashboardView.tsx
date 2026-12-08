@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -16,6 +16,7 @@ import {
   TrendingDown,
   TrendingUp,
   Wallet,
+  X,
 } from 'lucide-react';
 import type {
   ActiveTab,
@@ -151,6 +152,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [villageFilter, setVillageFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | 'ALL'>('ALL');
   const [schemeChartMode, setSchemeChartMode] = useState<'projects' | 'financials'>('projects');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const handleOutside = (ev: MouseEvent | TouchEvent) => {
+      if (filterWrapRef.current && !filterWrapRef.current.contains(ev.target as Node)) {
+        setFiltersOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [filtersOpen]);
 
   const workPlans = data.workPlans ?? [];
 
@@ -435,12 +453,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     (s) => s.varianceStatus === 'overbudget' || s.varianceStatus === 'critical'
   );
 
-  const hasActiveFilters =
-    planningYearFilter !== 'ALL' ||
-    programFilter !== 'ALL' ||
-    schemeFilter !== 'ALL' ||
-    villageFilter !== 'ALL' ||
-    statusFilter !== 'ALL';
+  const activeFilterCount = [
+    planningYearFilter !== 'ALL',
+    programFilter !== 'ALL',
+    schemeFilter !== 'ALL',
+    villageFilter !== 'ALL',
+    statusFilter !== 'ALL',
+  ].filter(Boolean).length;
+  const hasActiveFilters = activeFilterCount > 0;
 
   const resetFilters = () => {
     setPlanningYearFilter('ALL');
@@ -448,6 +468,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setSchemeFilter('ALL');
     setVillageFilter('ALL');
     setStatusFilter('ALL');
+    setFiltersOpen(false);
   };
 
   // Work Plan -> Started -> Completed conversion rate
@@ -535,172 +556,254 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       : 0;
 
   return (
-    <div className="space-y-5">
-      {/* Executive Header + Multi-Dimension Analytics Filter Bar */}
-      <div className="bg-gradient-to-br from-orange-600 via-orange-600 to-amber-600 rounded-2xl p-4 sm:p-5 text-white shadow-sm space-y-4">
+    <div className="space-y-4 sm:space-y-5">
+      {/* Executive Header + Compact Collapsible Filter Trigger */}
+      <div
+        ref={filterWrapRef}
+        className="relative bg-gradient-to-br from-orange-600 via-orange-600 to-amber-600 rounded-2xl p-4 sm:p-5 text-white shadow-sm"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold uppercase tracking-wider">
                 <BarChart3 className="w-3.5 h-3.5" /> Executive Analytics
               </span>
               {planningYearFilter !== 'ALL' && (
-                <span className="px-2 py-0.5 rounded-full bg-white text-orange-700 text-[11px] font-bold">
-                  FY {planningYearFilter}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setPlanningYearFilter('ALL')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-orange-700 text-[11px] font-bold"
+                >
+                  FY {planningYearFilter} <X className="w-3 h-3" />
+                </button>
+              )}
+              {programFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setProgramFilter('ALL')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-orange-700 text-[11px] font-bold"
+                >
+                  {programFilter} <X className="w-3 h-3" />
+                </button>
               )}
               {schemeFilter !== 'ALL' && (
-                <span className="px-2 py-0.5 rounded-full bg-white text-orange-700 text-[11px] font-bold">
-                  {schemeFilter}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setSchemeFilter('ALL')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-orange-700 text-[11px] font-bold max-w-[180px] truncate"
+                >
+                  {schemeFilter} <X className="w-3 h-3 shrink-0" />
+                </button>
+              )}
+              {villageFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setVillageFilter('ALL')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-orange-700 text-[11px] font-bold"
+                >
+                  {villageFilter} <X className="w-3 h-3" />
+                </button>
+              )}
+              {statusFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('ALL')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-orange-700 text-[11px] font-bold"
+                >
+                  {statusFilter} <X className="w-3 h-3" />
+                </button>
               )}
             </div>
-            <h2 className="text-lg sm:text-xl font-extrabold mt-1">
+            <h2 className="text-base sm:text-xl font-extrabold mt-1">
               {selectedProjectId === 'ALL'
-                ? 'Gram Sabha Performance & Financial Analytics'
+                ? 'Gram Sabha Performance & Analytics'
                 : filteredProjects[0]?.name ?? 'Selected Project Analytics'}
             </h2>
-            <p className="text-orange-50/90 text-xs mt-0.5">
-              Scheme-wise counts, Estimated Cost vs Spend, Completion Ratio & Work Plan tracking
+            <p className="hidden sm:block text-orange-50/90 text-xs mt-0.5">
+              Scheme-wise counts, Estimated Cost vs Spend, Completion Ratio &amp; Work Plan tracking
             </p>
           </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
+
+          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              aria-label="Toggle dashboard filters"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                filtersOpen || hasActiveFilters
+                  ? 'bg-white text-orange-700 border-white shadow-xs'
+                  : 'bg-white/15 hover:bg-white/25 text-white border-white/25'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>Filter</span>
+              {activeFilterCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-orange-600 text-white text-[10px] font-extrabold">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
             {canOpenWorkPlan && (
               <button
                 type="button"
                 onClick={() => onNavigate('workplan')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold text-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold text-xs transition-colors"
               >
                 <ClipboardList className="w-3.5 h-3.5" />
-                Work Plan
+                <span className="hidden sm:inline">Work Plan</span>
               </button>
             )}
             {canStartProject && (
               <button
                 type="button"
                 onClick={onQuickAddProject}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-orange-700 font-bold text-xs hover:bg-orange-50 transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-orange-700 font-bold text-xs hover:bg-orange-50 transition-colors shadow-xs"
               >
                 <Plus className="w-4 h-4" />
-                Start New Project
+                <span>Start Project</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Interactive Slice & Dice Filter Bar */}
-        <div className="bg-white/95 text-slate-800 rounded-xl p-3 shadow-xs">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-              <Filter className="w-3.5 h-3.5 text-orange-600" />
-              Dashboard Filters
-            </span>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-700 hover:text-orange-800 bg-orange-50 hover:bg-orange-100 px-2.5 py-1 rounded-lg transition-colors"
-              >
-                <RotateCcw className="w-3 h-3" /> Reset Filters
-              </button>
-            )}
+        {/* Auto-Hide Filter Dropdown Panel */}
+        {filtersOpen && (
+          <div className="mt-3 bg-white text-slate-800 rounded-xl p-3.5 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <Filter className="w-3.5 h-3.5 text-orange-600" />
+                Select Filter (Auto-closes on selection)
+              </span>
+              <div className="flex items-center gap-2">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-700 hover:text-orange-800 bg-orange-50 hover:bg-orange-100 px-2.5 py-1 rounded-lg transition-colors"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen(false)}
+                  aria-label="Close filters"
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                  Planning Year
+                </label>
+                <select
+                  value={planningYearFilter}
+                  onChange={(e) => {
+                    setPlanningYearFilter(e.target.value);
+                    setSchemeFilter('ALL');
+                    setVillageFilter('ALL');
+                    setFiltersOpen(false);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                >
+                  <option value="ALL">All Planning Years ({yearOptions.length})</option>
+                  {yearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                  Work Plan Program
+                </label>
+                <select
+                  value={programFilter}
+                  onChange={(e) => {
+                    setProgramFilter(e.target.value as ProgramFilter);
+                    setSchemeFilter('ALL');
+                    setFiltersOpen(false);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                >
+                  <option value="ALL">All Programs</option>
+                  <option value="Finance Commission">Finance Commission / SFC</option>
+                  <option value="VB-GRAM-G">VB-GRAM-G</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                  Scheme Name
+                </label>
+                <select
+                  value={schemeFilter}
+                  onChange={(e) => {
+                    setSchemeFilter(e.target.value);
+                    setFiltersOpen(false);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                >
+                  <option value="ALL">All Schemes ({schemeOptions.length})</option>
+                  {schemeOptions.map((sc) => (
+                    <option key={sc} value={sc}>
+                      {sc}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                  Village / Tok
+                </label>
+                <select
+                  value={villageFilter}
+                  onChange={(e) => {
+                    setVillageFilter(e.target.value);
+                    setFiltersOpen(false);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                >
+                  <option value="ALL">All Villages ({villageOptions.length})</option>
+                  {villageOptions.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                  Project Status
+                </label>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value as ProjectStatus | 'ALL');
+                    setFiltersOpen(false);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="Completed">Completed</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Planned">Planned</option>
+                  <option value="On Hold">On Hold</option>
+                </select>
+              </div>
+            </div>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                Planning Year
-              </label>
-              <select
-                value={planningYearFilter}
-                onChange={(e) => {
-                  setPlanningYearFilter(e.target.value);
-                  setSchemeFilter('ALL');
-                  setVillageFilter('ALL');
-                }}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
-              >
-                <option value="ALL">All Planning Years ({yearOptions.length})</option>
-                {yearOptions.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                Work Plan Program
-              </label>
-              <select
-                value={programFilter}
-                onChange={(e) => {
-                  setProgramFilter(e.target.value as ProgramFilter);
-                  setSchemeFilter('ALL');
-                }}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
-              >
-                <option value="ALL">All Programs</option>
-                <option value="Finance Commission">Finance Commission / SFC</option>
-                <option value="VB-GRAM-G">VB-GRAM-G</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                Scheme Name
-              </label>
-              <select
-                value={schemeFilter}
-                onChange={(e) => setSchemeFilter(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
-              >
-                <option value="ALL">All Schemes ({schemeOptions.length})</option>
-                {schemeOptions.map((sc) => (
-                  <option key={sc} value={sc}>
-                    {sc}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                Village / Tok
-              </label>
-              <select
-                value={villageFilter}
-                onChange={(e) => setVillageFilter(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
-              >
-                <option value="ALL">All Villages ({villageOptions.length})</option>
-                {villageOptions.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                Project Status
-              </label>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | 'ALL')}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="Completed">Completed</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Planned">Planned</option>
-                <option value="On Hold">On Hold</option>
-              </select>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Budget Overrun / Critical Alert Banner */}
