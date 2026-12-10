@@ -77,16 +77,29 @@ const HEADER_ALIASES: Record<string, string> = {
 
   activitytype: 'activityType',
   type: 'activityType',
+  typeofwork: 'typeOfWork',
+  worktype: 'typeOfWork',
 
   schemename: 'schemeName',
   scheme: 'schemeName',
   fundsource: 'schemeName',
 
+  workvillage: 'workVillage',
+
+  benificiery: 'beneficiary',
+  beneficiary: 'beneficiary',
+  beneficiaries: 'beneficiary',
+  benificiary: 'beneficiary',
+
+  executingagency: 'implementingAgency',
   implementingagency: 'implementingAgency',
   agency: 'implementingAgency',
   कार्यदायीसंस्थाकानाम: 'implementingAgency',
   कार्यदायीसंस्था: 'implementingAgency',
 
+  totalapprovedcost: 'estimatedCost',
+  totalapprovedcosr: 'estimatedCost',
+  approvedcost: 'estimatedCost',
   estimatedcost: 'estimatedCost',
   estimatecost: 'estimatedCost',
   estimate: 'estimatedCost',
@@ -200,9 +213,14 @@ export async function parseWorkPlanFile(
       const gramSabha = String(mapped.gramSabha ?? '').trim() || fallbackGramSabha;
       const planningYear = String(mapped.planningYear ?? '').trim() || fallbackYear;
       const categoryOfWorks = String(mapped.categoryOfWorks ?? '').trim();
+      const typeOfWork = String(mapped.typeOfWork ?? '').trim();
+      const beneficiary = String(mapped.beneficiary ?? '').trim();
       const themeName =
         String(mapped.themeName ?? '').trim() || categoryOfWorks || 'General Theme';
-      const activityName = String(mapped.activityName ?? '').trim();
+      const activityName =
+        String(mapped.activityName ?? '').trim() ||
+        typeOfWork ||
+        categoryOfWorks;
       const yearDigits = planningYear.replace(/[^0-9]/g, '').slice(0, 4) || '2026';
       const activityCodeRaw = String(mapped.activityCode ?? '').trim();
       const snPadded = serialNo ? serialNo.padStart(3, '0') : String(idx + 1).padStart(3, '0');
@@ -210,9 +228,14 @@ export async function parseWorkPlanFile(
         activityCodeRaw ||
         (program === 'VB-GRAM-G' ? `VBG-${yearDigits}-${snPadded}` : `ACT-${yearDigits}-${snPadded}`);
 
-      const worksiteRaw = String(mapped.worksiteLocation ?? '').trim();
+      const workVillageRaw = String(mapped.workVillage ?? '').trim();
+      const worksiteRaw = String(mapped.worksiteLocation ?? '').trim() || workVillageRaw;
       const parsedSite = worksiteRaw ? parseWorksiteLocation(worksiteRaw) : null;
-      const village = String(mapped.village ?? '').trim() || parsedSite?.village || '';
+      const village =
+        String(mapped.village ?? '').trim() ||
+        workVillageRaw ||
+        parsedSite?.village ||
+        '';
       const ward = normalizeWard(
         String(mapped.ward ?? '') || parsedSite?.ward || '',
         village
@@ -224,8 +247,9 @@ export async function parseWorkPlanFile(
           ? `Worksite: ${parsedSite.tokNote}`
           : '');
 
-      const sector = String(mapped.sector ?? '').trim() || categoryOfWorks;
+      const sector = String(mapped.sector ?? '').trim() || typeOfWork || categoryOfWorks;
       const activityType =
+        typeOfWork ||
         String(mapped.activityType ?? '').trim() ||
         (program === 'VB-GRAM-G' ? categoryOfWorks || 'VB-GRAM-G Work' : 'New');
       const defaultScheme =
@@ -246,14 +270,14 @@ export async function parseWorkPlanFile(
 
       if (!activityName) {
         errors.push(
-          program === 'VB-GRAM-G' ? 'चयनित कार्य का नाम missing' : 'Activity Name missing'
+          program === 'VB-GRAM-G' ? 'Type of Work / Activity Name missing' : 'Activity Name missing'
         );
       }
       if (!planningYear) errors.push('Planning Year missing');
       if (estimatedCost <= 0 && allottedFund <= 0) {
         errors.push(
           program === 'VB-GRAM-G'
-            ? 'कार्य की कुल लागत (> 0) required'
+            ? 'Total Approved Cost (> 0) required'
             : 'Estimated Cost or Alloted Fund (> 0) required'
         );
       }
@@ -277,6 +301,7 @@ export async function parseWorkPlanFile(
           activityType,
           schemeName,
           implementingAgency: implementingAgency || undefined,
+          beneficiary: beneficiary || undefined,
           estimatedCost,
           allottedFund,
           scFund,
@@ -306,21 +331,23 @@ export function downloadWorkPlanTemplate(
       ? [
           {
             SN: 1,
-            'ग्राम पंचायत का नाम': 'Diusi',
-            'कार्य का वर्गवार विवरण (Category of Works)': 'Water Conservation',
-            'चयनित कार्य का नाम': 'Jakhnoli Check Dam & Irrigation Channel',
-            'कार्यस्थल के ग्राम व तोक का नाम': 'Jakhnoli - Mall Tok',
-            'कार्य की कुल लागत': 420000,
-            'कार्यदायी संस्था का नाम': 'Gram Panchayat Diusi',
+            'Gram Panchayat': 'Diusi',
+            'Category of Works': 'Water Conservation',
+            'Type of Work': 'Jakhnoli Check Dam & Irrigation Channel',
+            'Work Village': 'Jakhnoli',
+            Benificiery: 'Gram Sabha Community / Farmers',
+            'Total Approved Cost': 420000,
+            'Executing Agency': 'Gram Panchayat Diusi',
           },
           {
             SN: 2,
-            'ग्राम पंचायत का नाम': 'Diusi',
-            'कार्य का वर्गवार विवरण (Category of Works)': 'Rural Connectivity / CC Rasta',
-            'चयनित कार्य का नाम': 'Diusi Ward 01 Se Link Road Tak CC Marg',
-            'कार्यस्थल के ग्राम व तोक का नाम': 'Diusi - Ward 01',
-            'कार्य की कुल लागत': 310000,
-            'कार्यदायी संस्था का नाम': 'Gram Panchayat Diusi',
+            'Gram Panchayat': 'Diusi',
+            'Category of Works': 'Rural Connectivity / CC Rasta',
+            'Type of Work': 'Diusi Ward 01 Se Link Road Tak CC Marg',
+            'Work Village': 'Diusi',
+            Benificiery: 'Diusi Ward 01 Residents',
+            'Total Approved Cost': 310000,
+            'Executing Agency': 'Gram Panchayat Diusi',
           },
         ]
       : [

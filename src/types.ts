@@ -53,6 +53,7 @@ export interface WorkPlanItem {
   activityType: string;
   schemeName: string;
   implementingAgency?: string;
+  beneficiary?: string;
   estimatedCost: number;
   allottedFund: number;
   scFund: number;
@@ -86,6 +87,7 @@ export interface Project {
   themeName?: string;
   sector?: string;
   implementingAgency?: string;
+  beneficiary?: string;
   activityDescription?: string;
   estimatedCost?: number;
   allottedFund?: number;

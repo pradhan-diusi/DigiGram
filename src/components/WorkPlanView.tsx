@@ -453,12 +453,13 @@ export const WorkPlanView: React.FC<WorkPlanViewProps> = ({
                   <tr className="bg-orange-50/70 border-b border-orange-100 text-slate-700 whitespace-nowrap">
                     <th className="py-2.5 px-3 font-bold">Year</th>
                     <th className="py-2.5 px-3 font-bold">SN</th>
-                    <th className="py-2.5 px-3 font-bold">ग्राम पंचायत का नाम</th>
-                    <th className="py-2.5 px-3 font-bold">कार्य का वर्गवार विवरण (Category of Works)</th>
-                    <th className="py-2.5 px-3 font-bold">चयनित कार्य का नाम</th>
-                    <th className="py-2.5 px-3 font-bold">कार्यस्थल के ग्राम व तोक का नाम</th>
-                    <th className="py-2.5 px-3 font-bold text-right">कार्य की कुल लागत</th>
-                    <th className="py-2.5 px-3 font-bold">कार्यदायी संस्था का नाम</th>
+                    <th className="py-2.5 px-3 font-bold">Gram Panchayat</th>
+                    <th className="py-2.5 px-3 font-bold">Category of Works</th>
+                    <th className="py-2.5 px-3 font-bold">Type of Work</th>
+                    <th className="py-2.5 px-3 font-bold">Work Village</th>
+                    <th className="py-2.5 px-3 font-bold">Benificiery</th>
+                    <th className="py-2.5 px-3 font-bold text-right">Total Approved Cost</th>
+                    <th className="py-2.5 px-3 font-bold">Executing Agency</th>
                     <th className="py-2.5 px-3 font-bold text-right">Project Action</th>
                   </tr>
                 </thead>
@@ -482,16 +483,21 @@ export const WorkPlanView: React.FC<WorkPlanViewProps> = ({
                           {item.gramSabha}
                         </td>
                         <td className="py-2.5 px-3 min-w-[160px] max-w-[220px]">
-                          <Badge tone="indigo">{item.sector || item.themeName}</Badge>
+                          <Badge tone="indigo">{item.themeName || item.sector || '—'}</Badge>
                         </td>
-                        <td className="py-2.5 px-3 min-w-[220px] max-w-[280px]">
-                          <div className="font-bold text-slate-900">{item.activityName}</div>
+                        <td className="py-2.5 px-3 min-w-[210px] max-w-[280px]">
+                          <div className="font-bold text-slate-900">
+                            {item.activityName || item.activityType || item.sector}
+                          </div>
                           <div className="text-[11px] font-mono text-slate-400">
                             {item.activityCode}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <div className="font-semibold text-slate-800">{worksiteDisplay}</div>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-700 min-w-[140px]">
+                          {item.beneficiary || '—'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
                           {formatINR(item.estimatedCost || item.allottedFund)}
@@ -721,7 +727,7 @@ export const WorkPlanView: React.FC<WorkPlanViewProps> = ({
             </p>
             <p className="text-[11px] text-slate-500 mt-1">
               {program === 'VB-GRAM-G'
-                ? 'Columns: SN, ग्राम पंचायत का नाम, कार्य का वर्गवार विवरण (Category of Works), चयनित कार्य का नाम, कार्यस्थल के ग्राम व तोक का नाम, कार्य की कुल लागत, कार्यदायी संस्था का नाम'
+                ? 'Columns: SN, Gram Panchayat, Category of Works, Type of Work, Work Village, Benificiery, Total Approved Cost, Executing Agency'
                 : 'Columns: Gram Sabha, Planning Year, Theme Name, Activity Code, Activity Name, Description, Sector, Village, Ward No., Activity Type, Scheme Name, Estimated Cost, Alloted Fund, SC Fund, ST Fund'}
             </p>
           </div>

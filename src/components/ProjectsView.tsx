@@ -334,6 +334,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       themeName: act.themeName,
       sector: act.sector,
       implementingAgency: act.implementingAgency,
+      beneficiary: act.beneficiary,
       activityDescription: act.activityDescription,
       estimatedCost: act.estimatedCost,
       allottedFund: act.allottedFund,
@@ -438,6 +439,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       themeName: p.themeName,
       sector: p.sector,
       implementingAgency: p.implementingAgency,
+      beneficiary: p.beneficiary,
       activityDescription: p.activityDescription,
       estimatedCost: p.estimatedCost,
       allottedFund: p.allottedFund,
@@ -1185,6 +1187,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                             themeName: undefined,
                             sector: undefined,
                             implementingAgency: undefined,
+                            beneficiary: undefined,
                             activityDescription: undefined,
                             estimatedCost: undefined,
                             allottedFund: undefined,
@@ -1218,13 +1221,34 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   {selectedPlanActivity && (
                     <div className="bg-white rounded-lg border border-indigo-100 p-2.5 text-[11px] text-slate-600 space-y-1">
                       <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-semibold text-slate-800">
-                        <span>Sector: {selectedPlanActivity.sector || '—'}</span>
-                        <span>Type: {selectedPlanActivity.activityType || '—'}</span>
-                        {selectedPlanActivity.implementingAgency && (
-                          <span>Agency: {selectedPlanActivity.implementingAgency}</span>
+                        <span>
+                          {selectedPlanActivity.program === 'VB-GRAM-G' ? 'Category' : 'Sector'}:{' '}
+                          {selectedPlanActivity.themeName || selectedPlanActivity.sector || '—'}
+                        </span>
+                        <span>
+                          {selectedPlanActivity.program === 'VB-GRAM-G' ? 'Type of Work' : 'Type'}:{' '}
+                          {selectedPlanActivity.activityType || '—'}
+                        </span>
+                        {selectedPlanActivity.beneficiary && (
+                          <span>Benificiery: {selectedPlanActivity.beneficiary}</span>
                         )}
-                        <span>Est: {formatINR(selectedPlanActivity.estimatedCost)}</span>
-                        <span>Alloted: {formatINR(selectedPlanActivity.allottedFund)}</span>
+                        {selectedPlanActivity.implementingAgency && (
+                          <span>
+                            {selectedPlanActivity.program === 'VB-GRAM-G'
+                              ? 'Executing Agency'
+                              : 'Agency'}
+                            : {selectedPlanActivity.implementingAgency}
+                          </span>
+                        )}
+                        <span>
+                          {selectedPlanActivity.program === 'VB-GRAM-G'
+                            ? 'Approved Cost'
+                            : 'Est'}
+                          : {formatINR(selectedPlanActivity.estimatedCost)}
+                        </span>
+                        {selectedPlanActivity.program !== 'VB-GRAM-G' && (
+                          <span>Alloted: {formatINR(selectedPlanActivity.allottedFund)}</span>
+                        )}
                         {(selectedPlanActivity.scFund > 0 || selectedPlanActivity.stFund > 0) && (
                           <span>
                             SC: {formatINR(selectedPlanActivity.scFund)} / ST:{' '}
