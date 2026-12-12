@@ -8,6 +8,7 @@ import {
   FileBarChart2,
   FolderKanban,
   IndianRupee,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -16,6 +17,7 @@ import {
   ShieldAlert,
   Users,
 } from 'lucide-react';
+import { AssetsView } from './components/AssetsView';
 import { DashboardView } from './components/DashboardView';
 import { LoginScreen } from './components/LoginScreen';
 import { PaymentsView } from './components/PaymentsView';
@@ -53,6 +55,7 @@ const NAV_ITEMS: { id: ActiveTab; label: string; shortLabel: string }[] = [
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home' },
   { id: 'workplan', label: 'Work Plan', shortLabel: 'Plan' },
   { id: 'projects', label: 'Projects', shortLabel: 'Projects' },
+  { id: 'assets', label: 'Assets Register', shortLabel: 'Assets' },
   { id: 'workers', label: 'Workers & Vendors', shortLabel: 'Master' },
   { id: 'payments', label: 'Payments & Dues', shortLabel: 'Dues' },
   { id: 'reports', label: 'Reports & Backup', shortLabel: 'Reports' },
@@ -67,6 +70,8 @@ function renderNavIcon(id: ActiveTab, sizePx: number) {
       return <ClipboardList style={style} />;
     case 'projects':
       return <FolderKanban style={style} />;
+    case 'assets':
+      return <Landmark style={style} />;
     case 'workers':
       return <Users style={style} />;
     case 'payments':
@@ -286,6 +291,15 @@ function AppContent() {
       title: 'Delete Work Plan Activity',
       message: `Delete "${item?.activityName ?? 'this work plan activity'}"?`,
       onConfirm: () => store.deleteWorkPlanItem(id),
+    });
+  });
+
+  const guardedDeleteAsset = guardPerm('records.delete', (id: string) => {
+    const ast = (store.data.assets ?? []).find((a) => a.id === id);
+    requestPin({
+      title: 'Delete Asset',
+      message: `Delete asset "${ast?.assetCode ?? ''} — ${ast?.assetName ?? 'this asset'}" from register?`,
+      onConfirm: () => store.deleteAsset(id),
     });
   });
 
@@ -661,6 +675,16 @@ function AppContent() {
                 />
               )}
 
+              {activeTab === 'assets' && can('assets.view') && (
+                <AssetsView
+                  data={store.data}
+                  canManage={can('assets.manage')}
+                  onAddAsset={guardPerm('assets.manage', store.addAsset)}
+                  onUpdateAsset={guardPerm('assets.manage', store.updateAsset)}
+                  onDeleteAsset={guardedDeleteAsset}
+                />
+              )}
+
               {activeTab === 'workers' && can('workers.view') && (
                 <WorkersMasterView
                   data={store.data}
@@ -762,7 +786,7 @@ function AppContent() {
 
       {/* Mobile Bottom Navigation Bar */}
       {visibleNavItems.length > 0 && (
-        <nav className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-flow-col auto-cols-fr px-1 py-1.5 shadow-lg">
+        <nav className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-flow-col auto-cols-fr overflow-x-auto px-1 py-1.5 shadow-lg">
           {visibleNavItems.map((item) => {
             const active = activeTab === item.id;
             return (

@@ -67,6 +67,21 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    group: 'Assets Management & Register',
+    items: [
+      {
+        key: 'assets.view',
+        label: 'View Assets Register',
+        description: 'Browse Immovable, Movable & Panchayat Land assets register',
+      },
+      {
+        key: 'assets.manage',
+        label: 'Register & Edit Assets',
+        description: 'Register new assets, capture GPS/photos and update status',
+      },
+    ],
+  },
+  {
     group: 'Workers, Vendors & Payments',
     items: [
       {
@@ -116,6 +131,7 @@ export const TAB_PERMISSION_MAP: Record<ActiveTab, PermissionKey> = {
   dashboard: 'dashboard.view',
   workplan: 'workplan.view',
   projects: 'projects.view',
+  assets: 'assets.view',
   workers: 'workers.view',
   payments: 'payments.view',
   reports: 'reports.view',
@@ -139,6 +155,8 @@ export const DEFAULT_ROLES: AppRole[] = [
       'projects.view',
       'projects.attendance',
       'projects.expenses',
+      'assets.view',
+      'assets.manage',
       'workers.view',
     ],
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -154,6 +172,8 @@ export const DEFAULT_ROLES: AppRole[] = [
       'projects.view',
       'projects.create',
       'projects.expenses',
+      'assets.view',
+      'assets.manage',
       'workers.view',
       'workers.manage',
       'payments.view',
@@ -170,6 +190,7 @@ export const DEFAULT_ROLES: AppRole[] = [
       'dashboard.view',
       'workplan.view',
       'projects.view',
+      'assets.view',
       'workers.view',
       'payments.view',
       'reports.view',

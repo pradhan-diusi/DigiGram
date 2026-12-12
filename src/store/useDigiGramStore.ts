@@ -8,6 +8,7 @@ import type {
   DailyLog,
   DigiGramData,
   Expense,
+  GramAsset,
   ManagedListKey,
   PortalSetupSettings,
   Project,
@@ -106,6 +107,7 @@ function normalizeData(parsed: Partial<DigiGramData>): DigiGramData {
         : undefined,
     roles,
     users,
+    assets: Array.isArray(parsed.assets) ? parsed.assets : [],
   };
 }
 
@@ -1328,6 +1330,34 @@ export function useDigiGramStore() {
     });
   };
 
+  // Assets Register CRUD
+  const addAsset = (input: Omit<GramAsset, 'id' | 'createdAt'>): GramAsset => {
+    const created: GramAsset = {
+      ...input,
+      id: generateId('ast'),
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      assets: [created, ...(prev.assets ?? [])],
+    }));
+    return created;
+  };
+
+  const updateAsset = (id: string, patch: Partial<GramAsset>) => {
+    setData((prev) => ({
+      ...prev,
+      assets: (prev.assets ?? []).map((a) => (a.id === id ? { ...a, ...patch } : a)),
+    }));
+  };
+
+  const deleteAsset = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      assets: (prev.assets ?? []).filter((a) => a.id !== id),
+    }));
+  };
+
   // Backup / Reset
   const importData = (incoming: DigiGramData) => {
     replaceAndForceCloud(normalizeData(incoming));
@@ -1349,6 +1379,7 @@ export function useDigiGramStore() {
       normalizeData({
         projects: [],
         workPlans: [],
+        assets: [],
         workers: [],
         vendors: [],
         assignments: [],
@@ -1414,6 +1445,9 @@ export function useDigiGramStore() {
     deleteRole,
     upsertUser,
     deleteUser,
+    addAsset,
+    updateAsset,
+    deleteAsset,
     importData,
     resetToDemo,
     clearAllData,

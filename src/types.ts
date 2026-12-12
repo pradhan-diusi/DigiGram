@@ -288,6 +288,53 @@ export interface PortalSetupSettings {
   backgroundCustomUrl?: string;
 }
 
+export type AssetType = 'Immovable' | 'Movable' | 'Natural & Land';
+
+export type AssetCategoryCode =
+  | 'BLD'
+  | 'RDC'
+  | 'WTR'
+  | 'SAN'
+  | 'REC'
+  | 'ENR'
+  | 'OFC'
+  | 'TLS'
+  | 'LND';
+
+export type AssetStatus =
+  | 'Functional (Working)'
+  | 'Needs Repair'
+  | 'Damaged / Non-Functional'
+  | 'Written-Off';
+
+export interface GramAsset {
+  id: string;
+  assetCode: string; // e.g., GP-DIU-BLD-2026-001
+  gramSabha: string;
+  assetType: AssetType;
+  categoryCode: AssetCategoryCode;
+  categoryName: string;
+  assetName: string;
+  customTitle?: string;
+  village: string;
+  ward: string;
+  fundingSource: string;
+  financialYear: string;
+  completionDate?: string;
+  totalCost: number;
+  latitude?: string;
+  longitude?: string;
+  beforePhotoUrl?: string;
+  afterPhotoUrl?: string;
+  status: AssetStatus;
+  custodianName: string;
+  custodianRole?: string;
+  custodianPhone?: string;
+  linkedProjectId?: string;
+  notes?: string;
+  createdAt: string;
+}
+
 export type PermissionKey =
   | 'dashboard.view'
   | 'workplan.view'
@@ -296,6 +343,8 @@ export type PermissionKey =
   | 'projects.create'
   | 'projects.attendance'
   | 'projects.expenses'
+  | 'assets.view'
+  | 'assets.manage'
   | 'workers.view'
   | 'workers.manage'
   | 'payments.view'
@@ -343,12 +392,14 @@ export interface DigiGramData {
   portalSetup?: PortalSetupSettings;
   roles?: AppRole[];
   users?: AppUser[];
+  assets?: GramAsset[];
 }
 
 export type ActiveTab =
   | 'dashboard'
   | 'workplan'
   | 'projects'
+  | 'assets'
   | 'workers'
   | 'payments'
   | 'reports';
