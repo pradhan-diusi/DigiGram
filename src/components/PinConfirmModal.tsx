@@ -79,6 +79,7 @@ export const PinConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         title={pending?.title || 'Confirm Delete with PIN'}
         subtitle="Security verification required before deleting"
         maxWidth="max-w-sm"
+        zIndexClass="z-[70]"
       >
         {pending && (
           <form onSubmit={handleSubmit} className="space-y-4">

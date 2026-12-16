@@ -719,8 +719,8 @@ function AppContent() {
                   onImportData={guardPerm('records.delete', store.importData)}
                   onResetDemo={guardedResetDemo}
                   onClearAll={guardedClearAllData}
-                  onSaveManagedList={guardPerm('projects.create', store.saveManagedList)}
-                  onSaveVillageWardsList={guardPerm('projects.create', store.saveVillageWardsList)}
+                  onSaveManagedList={guardPerm('reports.view', store.saveManagedList)}
+                  onSaveVillageWardsList={guardPerm('reports.view', store.saveVillageWardsList)}
                 />
               )}
             </>
