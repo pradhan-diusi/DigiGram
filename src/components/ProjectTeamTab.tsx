@@ -11,17 +11,20 @@ import {
 } from 'lucide-react';
 import type {
   DigiGramData,
+  EkycStatus,
   PaymentMode,
   Project,
   ProjectAssignment,
+  VbGramWorkerType,
   Worker,
   WorkerPayment,
   WorkerRole,
 } from '../types';
 import { computeWorkerLedger } from '../utils/calculations';
 import { formatINR, getTodayISO } from '../utils/format';
-import { getDropdownOptions } from '../utils/lists';
+import { getDropdownOptions, getVillageWardOptions } from '../utils/lists';
 import { sanitizeIntegerInput } from '../utils/validation';
+import { isVbGramProject, isVbGramWorker } from '../utils/workers';
 import { Badge, Modal } from './ui/Primitives';
 
 interface ProjectTeamTabProps {
@@ -73,6 +76,23 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
     defaultDailyWage: 450,
     phone: '',
   });
+  const [quickVbForm, setQuickVbForm] = useState<{
+    village: string;
+    ward: string;
+    jobCardNumber: string;
+    name: string;
+    vbWorkerType: VbGramWorkerType;
+    ekycStatus: EkycStatus;
+    headOfFamily: boolean;
+  }>({
+    village: project.village || 'Diusi',
+    ward: project.ward || '',
+    jobCardNumber: '',
+    name: '',
+    vbWorkerType: 'Unskilled',
+    ekycStatus: 'Pending',
+    headOfFamily: false,
+  });
 
   // Pay Wage Modal
   const [payTarget, setPayTarget] = useState<{
@@ -96,16 +116,30 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
     [projectAssignments]
   );
 
+  const isVbProject = useMemo(
+    () => isVbGramProject(project, data.workPlans),
+    [project, data.workPlans]
+  );
+
   const availableRoles = useMemo(() => getDropdownOptions(data, 'workerRoles'), [data]);
+  const availableVillages = useMemo(() => getDropdownOptions(data, 'villages'), [data]);
+  const pickerRoleOptions = useMemo(
+    () => (isVbProject ? ['Skilled', 'Unskilled'] : availableRoles),
+    [isVbProject, availableRoles]
+  );
+  const quickVbWards = useMemo(
+    () => getVillageWardOptions(data, quickVbForm.village),
+    [data, quickVbForm.village]
+  );
 
   const roleCounts = useMemo(() => {
     const counts: Record<string, number> = { ALL: projectAssignments.length };
-    for (const r of availableRoles) counts[r] = 0;
+    for (const r of pickerRoleOptions) counts[r] = 0;
     for (const a of projectAssignments) {
       counts[a.role] = (counts[a.role] || 0) + 1;
     }
     return counts;
-  }, [projectAssignments]);
+  }, [projectAssignments, pickerRoleOptions]);
 
   const teamMembers = useMemo(() => {
     return projectAssignments
@@ -127,17 +161,27 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
   const pickerWorkers = useMemo(() => {
     const q = pickerSearch.trim().toLowerCase();
     return data.workers
+      .filter((w) => (isVbProject ? isVbGramWorker(w) : !isVbGramWorker(w)))
       .filter((w) => w.active || assignedWorkerIds.has(w.id))
-      .filter((w) => (pickerRoleFilter === 'ALL' ? true : w.role === pickerRoleFilter))
+      .filter((w) => {
+        if (pickerRoleFilter === 'ALL') return true;
+        if (isVbProject) {
+          return (w.vbWorkerType ?? w.role) === pickerRoleFilter;
+        }
+        return w.role === pickerRoleFilter;
+      })
       .filter((w) => {
         if (!q) return true;
         return (
           w.name.toLowerCase().includes(q) ||
           w.role.toLowerCase().includes(q) ||
-          w.phone.toLowerCase().includes(q)
+          w.phone.toLowerCase().includes(q) ||
+          (w.jobCardNumber ?? '').toLowerCase().includes(q) ||
+          (w.village ?? '').toLowerCase().includes(q) ||
+          (w.ward ?? '').toLowerCase().includes(q)
         );
       });
-  }, [data.workers, assignedWorkerIds, pickerRoleFilter, pickerSearch]);
+  }, [data.workers, isVbProject, assignedWorkerIds, pickerRoleFilter, pickerSearch]);
 
   const openEditMember = (worker: Worker, assignment: ProjectAssignment) => {
     setEditingMember({ worker, assignment });
@@ -157,8 +201,49 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
 
   const handleQuickCreateAndAssign = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isVbProject) {
+      if (!quickVbForm.name.trim() || !quickVbForm.jobCardNumber.trim()) return;
+      const village = quickVbForm.village.trim();
+      const ward = quickVbForm.ward.trim();
+      const created = onAddWorker({
+        workerCategory: 'vb-gram-g',
+        name: quickVbForm.name.trim(),
+        phone: '',
+        role: quickVbForm.vbWorkerType,
+        defaultDailyWage: 0,
+        village,
+        ward,
+        villageOrWard: village && ward ? `${village} (${ward})` : village || ward,
+        upiOrBank: '',
+        jobCardNumber: quickVbForm.jobCardNumber.trim(),
+        vbWorkerType: quickVbForm.vbWorkerType,
+        ekycStatus: quickVbForm.ekycStatus,
+        headOfFamily: quickVbForm.headOfFamily,
+        assignedProjectIds: [project.id],
+        active: true,
+      });
+      onAssignWorker({
+        projectId: project.id,
+        workerId: created.id,
+        role: created.vbWorkerType ?? created.role,
+        dailyWage: created.defaultDailyWage,
+      });
+      setQuickVbForm({
+        village: project.village || 'Diusi',
+        ward: project.ward || '',
+        jobCardNumber: '',
+        name: '',
+        vbWorkerType: 'Unskilled',
+        ekycStatus: 'Pending',
+        headOfFamily: false,
+      });
+      setQuickAddOpen(false);
+      return;
+    }
+
     if (!quickForm.name.trim()) return;
     const created = onAddWorker({
+      workerCategory: 'regular',
       name: quickForm.name.trim(),
       phone: quickForm.phone,
       role: quickForm.role,
@@ -227,7 +312,7 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
         >
           All Team ({roleCounts.ALL})
         </button>
-        {availableRoles.filter((r) => (roleCounts[r] || 0) > 0).map((r) => (
+        {pickerRoleOptions.filter((r) => (roleCounts[r] || 0) > 0).map((r) => (
           <button
             key={r}
             type="button"
@@ -273,9 +358,26 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                       {worker.name}
                     </h4>
                     <Badge tone="indigo">{assignment.role}</Badge>
+                    {isVbGramWorker(worker) && worker.ekycStatus && (
+                      <Badge tone={worker.ekycStatus === 'eKYC Done' ? 'emerald' : 'amber'}>
+                        {worker.ekycStatus}
+                      </Badge>
+                    )}
+                    {isVbGramWorker(worker) && (
+                      <Badge tone={worker.headOfFamily ? 'sky' : 'slate'}>
+                        HOF: {worker.headOfFamily ? 'Yes' : 'No'}
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
+                    {isVbGramWorker(worker) && worker.jobCardNumber && (
+                      <>
+                        Job Card: <b className="font-mono text-slate-800">{worker.jobCardNumber}</b>
+                        {' • '}
+                      </>
+                    )}
                     Project Wage: <b className="text-slate-800">{formatINR(assignment.dailyWage)}/day</b>
+                    {worker.villageOrWard ? ` • ${worker.villageOrWard}` : ''}
                     {worker.phone ? ` • ${worker.phone}` : ''}
                   </p>
                 </div>
@@ -356,11 +458,31 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
       <Modal
         open={assignModalOpen}
         onClose={() => setAssignModalOpen(false)}
-        title={`Assign Workers — ${project.code}`}
-        subtitle="Filter Master Worker Database by role and toggle workers for this project"
+        title={
+          isVbProject
+            ? `Assign VB-GRAM-G Workers — ${project.code}`
+            : `Assign Workers — ${project.code}`
+        }
+        subtitle={
+          isVbProject
+            ? 'Showing Job Card workers strictly from VB-GRAM-G Worker Database'
+            : 'Filter Regular Master Worker Database by role and toggle workers for this project'
+        }
         maxWidth="max-w-2xl"
       >
         <div className="space-y-3">
+          <div
+            className={`rounded-xl px-3 py-2 text-xs font-semibold border ${
+              isVbProject
+                ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}
+          >
+            {isVbProject
+              ? 'VB-GRAM-G Project Active: Yahan sirf VB-GRAM-G Worker Database ke registered Job Card workers dikh rahe hain (Regular workers excluded).'
+              : 'Regular Project Active: Yahan Regular Master Worker Database ke workers dikh rahe hain.'}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -368,7 +490,11 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                 type="text"
                 value={pickerSearch}
                 onChange={(e) => setPickerSearch(e.target.value)}
-                placeholder="Search master workers..."
+                placeholder={
+                  isVbProject
+                    ? 'Search Worker Naam, Job Card No., Village...'
+                    : 'Search master workers...'
+                }
                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm"
               />
             </div>
@@ -377,61 +503,168 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
               onClick={() => setQuickAddOpen((v) => !v)}
               className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800"
             >
-              <Plus className="w-3.5 h-3.5" /> New Master Worker
+              <Plus className="w-3.5 h-3.5" />
+              {isVbProject ? 'New VB-GRAM-G Worker' : 'New Master Worker'}
             </button>
           </div>
 
-          {quickAddOpen && (
-            <form
-              onSubmit={handleQuickCreateAndAssign}
-              className="bg-orange-50/70 border border-orange-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-4 gap-2"
-            >
-              <input
-                type="text"
-                required
-                placeholder="Worker Name *"
-                value={quickForm.name}
-                onChange={(e) => setQuickForm({ ...quickForm, name: e.target.value })}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-              />
-              <select
-                value={quickForm.role}
-                onChange={(e) => setQuickForm({ ...quickForm, role: e.target.value as WorkerRole })}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+          {quickAddOpen &&
+            (isVbProject ? (
+              <form
+                onSubmit={handleQuickCreateAndAssign}
+                className="bg-orange-50/70 border border-orange-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-2"
               >
-                {availableRoles.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                inputMode="numeric"
-                required
-                placeholder="Daily Wage ₹"
-                value={quickForm.defaultDailyWage || ''}
-                onChange={(e) => {
-                  const clean = sanitizeIntegerInput(e.target.value);
-                  setQuickForm({
-                    ...quickForm,
-                    defaultDailyWage: clean === '' ? 0 : Number(clean),
-                  });
-                }}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-              />
-              <button
-                type="submit"
-                className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold"
+                <select
+                  value={quickVbForm.village}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    const ws = getVillageWardOptions(data, v);
+                    setQuickVbForm({
+                      ...quickVbForm,
+                      village: v,
+                      ward: ws.length === 1 ? ws[0] : '',
+                    });
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  <option value="">Select Village *</option>
+                  {availableVillages.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={quickVbForm.ward}
+                  onChange={(e) => setQuickVbForm({ ...quickVbForm, ward: e.target.value })}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  <option value="">Select Ward No.</option>
+                  {quickVbWards.map((w) => (
+                    <option key={w} value={w}>
+                      {w}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Job Card Number *"
+                  value={quickVbForm.jobCardNumber}
+                  onChange={(e) =>
+                    setQuickVbForm({ ...quickVbForm, jobCardNumber: e.target.value })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-mono"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="Worker Naam *"
+                  value={quickVbForm.name}
+                  onChange={(e) => setQuickVbForm({ ...quickVbForm, name: e.target.value })}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                />
+                <select
+                  value={quickVbForm.vbWorkerType}
+                  onChange={(e) =>
+                    setQuickVbForm({
+                      ...quickVbForm,
+                      vbWorkerType: e.target.value as VbGramWorkerType,
+                    })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  <option value="Skilled">Skilled</option>
+                  <option value="Unskilled">Unskilled</option>
+                </select>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    value={quickVbForm.ekycStatus}
+                    onChange={(e) =>
+                      setQuickVbForm({
+                        ...quickVbForm,
+                        ekycStatus: e.target.value as EkycStatus,
+                      })
+                    }
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    <option value="eKYC Done">eKYC Done</option>
+                    <option value="Pending">Pending</option>
+                  </select>
+                  <select
+                    value={quickVbForm.headOfFamily ? 'Yes' : 'No'}
+                    onChange={(e) =>
+                      setQuickVbForm({
+                        ...quickVbForm,
+                        headOfFamily: e.target.value === 'Yes',
+                      })
+                    }
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    <option value="Yes">HOF: Yes</option>
+                    <option value="No">HOF: No</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  className="sm:col-span-3 px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold"
+                >
+                  Save to VB-GRAM-G Database &amp; Assign
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={handleQuickCreateAndAssign}
+                className="bg-orange-50/70 border border-orange-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-4 gap-2"
               >
-                Create & Assign
-              </button>
-            </form>
-          )}
+                <input
+                  type="text"
+                  required
+                  placeholder="Worker Name *"
+                  value={quickForm.name}
+                  onChange={(e) => setQuickForm({ ...quickForm, name: e.target.value })}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                />
+                <select
+                  value={quickForm.role}
+                  onChange={(e) =>
+                    setQuickForm({ ...quickForm, role: e.target.value as WorkerRole })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  {availableRoles.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  placeholder="Daily Wage ₹"
+                  value={quickForm.defaultDailyWage || ''}
+                  onChange={(e) => {
+                    const clean = sanitizeIntegerInput(e.target.value);
+                    setQuickForm({
+                      ...quickForm,
+                      defaultDailyWage: clean === '' ? 0 : Number(clean),
+                    });
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold"
+                >
+                  Create &amp; Assign
+                </button>
+              </form>
+            ))}
 
           {/* Role Filter Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {(['ALL', ...availableRoles] as const).map((r) => (
+            {(['ALL', ...pickerRoleOptions] as const).map((r) => (
               <button
                 key={r}
                 type="button"
@@ -442,7 +675,7 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                     : 'bg-white text-slate-600 border-slate-200'
                 }`}
               >
-                {r === 'ALL' ? 'All Roles' : r}
+                {r === 'ALL' ? (isVbProject ? 'All Types' : 'All Roles') : r}
               </button>
             ))}
           </div>
@@ -450,11 +683,14 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
           <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
             {pickerWorkers.length === 0 ? (
               <p className="text-xs text-slate-500 text-center py-6">
-                No master workers found in this role. Use "+ New Master Worker" above or the Workers tab.
+                {isVbProject
+                  ? 'No VB-GRAM-G workers found. Add workers in Workers -> VB-GRAM-G Workers or click "+ New VB-GRAM-G Worker" above.'
+                  : 'No master workers found in this role. Use "+ New Master Worker" above or the Workers tab.'}
               </p>
             ) : (
               pickerWorkers.map((w) => {
                 const isAssigned = assignedWorkerIds.has(w.id);
+                const roleLabel = isVbProject ? w.vbWorkerType ?? w.role : w.role;
                 return (
                   <div
                     key={w.id}
@@ -464,14 +700,34 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                         : 'bg-white border-slate-200 hover:bg-slate-50'
                     }`}
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-sm text-slate-900">{w.name}</span>
-                        <Badge tone="indigo">{w.role}</Badge>
+                        <Badge tone="indigo">{roleLabel}</Badge>
+                        {isVbProject && w.ekycStatus && (
+                          <Badge tone={w.ekycStatus === 'eKYC Done' ? 'emerald' : 'amber'}>
+                            {w.ekycStatus}
+                          </Badge>
+                        )}
+                        {isVbProject && (
+                          <Badge tone={w.headOfFamily ? 'sky' : 'slate'}>
+                            HOF: {w.headOfFamily ? 'Yes' : 'No'}
+                          </Badge>
+                        )}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Default Wage: <b>{formatINR(w.defaultDailyWage)}/day</b>
-                        {w.villageOrWard ? ` • ${w.villageOrWard}` : ''}
+                        {isVbProject ? (
+                          <>
+                            Job Card:{' '}
+                            <b className="font-mono text-slate-800">{w.jobCardNumber || '—'}</b>
+                            {w.villageOrWard ? ` • ${w.villageOrWard}` : ''}
+                          </>
+                        ) : (
+                          <>
+                            Default Wage: <b>{formatINR(w.defaultDailyWage)}/day</b>
+                            {w.villageOrWard ? ` • ${w.villageOrWard}` : ''}
+                          </>
+                        )}
                       </p>
                     </div>
 
@@ -484,7 +740,7 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                           onAssignWorker({
                             projectId: project.id,
                             workerId: w.id,
-                            role: w.role,
+                            role: roleLabel,
                             dailyWage: w.defaultDailyWage,
                           });
                         }
@@ -532,7 +788,7 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                   onChange={(e) => setEditRole(e.target.value as WorkerRole)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
                 >
-                  {availableRoles.map((r) => (
+                  {pickerRoleOptions.map((r) => (
                     <option key={r} value={r}>
                       {r}
                     </option>

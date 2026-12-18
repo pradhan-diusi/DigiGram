@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Edit3,
+  IdCard,
   IndianRupee,
   LayoutGrid,
   Phone,
@@ -25,6 +26,7 @@ import {
 import { computeWorkerLedger } from '../utils/calculations';
 import { formatDateIN, formatINR, getTodayISO } from '../utils/format';
 import { getDropdownOptions, getVillageWardOptions } from '../utils/lists';
+import { isVbGramWorker } from '../utils/workers';
 import {
   sanitizeAccountNumber,
   sanitizeIFSC,
@@ -36,6 +38,7 @@ import {
 } from '../utils/validation';
 import { DropdownEditorModal } from './DropdownEditorModal';
 import { Badge, Modal, StatCard } from './ui/Primitives';
+import { VbGramWorkersSection } from './VbGramWorkersSection';
 import { VendorsMasterSection } from './VendorsMasterSection';
 
 interface WorkersMasterViewProps {
@@ -98,7 +101,7 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
   onSaveManagedList,
   onSaveVillageWardsList,
 }) => {
-  const [masterSection, setMasterSection] = useState<'workers' | 'vendors'>('workers');
+  const [masterSection, setMasterSection] = useState<'regular' | 'vb-gram-g' | 'vendors'>('regular');
   const [roleFilter, setRoleFilter] = useState<WorkerRole | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
@@ -168,23 +171,32 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
   const [payRef, setPayRef] = useState('');
   const [payNotes, setPayNotes] = useState('');
 
+  const regularWorkers = useMemo(
+    () => data.workers.filter((w) => !isVbGramWorker(w)),
+    [data.workers]
+  );
+  const vbWorkers = useMemo(
+    () => data.workers.filter(isVbGramWorker),
+    [data.workers]
+  );
+
   const projectMap = useMemo(
     () => new Map(data.projects.map((p) => [p.id, p])),
     [data.projects]
   );
 
   const roleCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: data.workers.length };
+    const counts: Record<string, number> = { ALL: regularWorkers.length };
     for (const r of availableRoles) counts[r] = 0;
-    for (const w of data.workers) {
+    for (const w of regularWorkers) {
       counts[w.role] = (counts[w.role] || 0) + 1;
     }
     return counts;
-  }, [data.workers, availableRoles]);
+  }, [regularWorkers, availableRoles]);
 
   const ledgers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return data.workers
+    return regularWorkers
       .filter((w) => (roleFilter === 'ALL' ? true : w.role === roleFilter))
       .filter((w) => {
         if (!q) return true;
@@ -205,23 +217,23 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
           }))
           .filter((x) => Boolean(x.project)),
       }));
-  }, [data.workers, data.attendance, data.workerPayments, data.assignments, roleFilter, search, projectMap]);
+  }, [regularWorkers, data.attendance, data.workerPayments, data.assignments, roleFilter, search, projectMap]);
 
   const masterStats = useMemo(() => {
     let totalEarned = 0;
     let totalPaid = 0;
-    for (const w of data.workers) {
+    for (const w of regularWorkers) {
       const l = computeWorkerLedger(w, 'ALL', data.attendance, data.workerPayments);
       totalEarned += l.totalEarned;
       totalPaid += l.totalPaid;
     }
     return {
-      totalWorkers: data.workers.length,
-      activeWorkers: data.workers.filter((w) => w.active).length,
+      totalWorkers: regularWorkers.length,
+      activeWorkers: regularWorkers.filter((w) => w.active).length,
       totalEarned,
       totalPending: Math.max(0, totalEarned - totalPaid),
     };
-  }, [data.workers, data.attendance, data.workerPayments]);
+  }, [regularWorkers, data.attendance, data.workerPayments]);
 
   const openNew = () => {
     setEditingId(null);
@@ -375,6 +387,7 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
 
     const payload: Omit<Worker, 'id'> = {
       ...form,
+      workerCategory: form.workerCategory ?? 'regular',
       name: form.name.trim(),
       phone: sanitizePhoneInput(form.phone),
       village: finalVillage,
@@ -422,24 +435,35 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top Section Switcher: Workers vs Vendors */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-3 shadow-xs">
-        <div className="inline-flex rounded-xl bg-slate-100 p-1">
+      {/* Top Section Switcher: Regular Workers vs VB-GRAM-G Workers vs Vendors */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-3 shadow-xs">
+        <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 gap-1 w-full sm:w-auto">
           <button
             type="button"
-            onClick={() => setMasterSection('workers')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
-              masterSection === 'workers'
+            onClick={() => setMasterSection('regular')}
+            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+              masterSection === 'regular'
                 ? 'bg-orange-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Users className="w-4 h-4" /> Workers ({data.workers.length})
+            <Users className="w-4 h-4" /> Regular Workers ({regularWorkers.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMasterSection('vb-gram-g')}
+            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+              masterSection === 'vb-gram-g'
+                ? 'bg-orange-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <IdCard className="w-4 h-4" /> VB-GRAM-G Workers ({vbWorkers.length})
           </button>
           <button
             type="button"
             onClick={() => setMasterSection('vendors')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
               masterSection === 'vendors'
                 ? 'bg-orange-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -448,8 +472,8 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
             <Store className="w-4 h-4" /> Vendors ({(data.vendors ?? []).length})
           </button>
         </div>
-        <p className="text-xs text-slate-500 hidden sm:block">
-          Master directory for Workers, Hardware Wala, Transport Wala & Khacchar Dhulai Wala
+        <p className="text-xs text-slate-500 hidden lg:block">
+          Separate Master Directories for Regular Workers, VB-GRAM-G Job Card Workers &amp; Vendors
         </p>
       </div>
 
@@ -465,13 +489,24 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
           onSaveManagedList={onSaveManagedList}
           onSaveVillageWardsList={onSaveVillageWardsList}
         />
+      ) : masterSection === 'vb-gram-g' ? (
+        <VbGramWorkersSection
+          data={data}
+          onAddWorker={onAddWorker}
+          onUpdateWorker={onUpdateWorker}
+          onDeleteWorker={onDeleteWorker}
+          onAddCustomVillage={onAddCustomVillage}
+          onAddCustomVillageWard={onAddCustomVillageWard}
+          onOpenHistory={(w) => setHistoryWorker(w)}
+          onOpenListEditor={(ed) => setListEditor(ed)}
+        />
       ) : (
         <>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-            Workers Master Database ({data.workers.length})
+            Regular Workers Master Database ({regularWorkers.length})
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
             Add workers once with role & daily wage, then assign them inside any project role-wise

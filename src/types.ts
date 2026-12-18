@@ -126,6 +126,10 @@ export interface Vendor {
 
 export type WorkerRole = string;
 
+export type WorkerDatabaseType = 'regular' | 'vb-gram-g';
+export type VbGramWorkerType = 'Skilled' | 'Unskilled';
+export type EkycStatus = 'eKYC Done' | 'Pending';
+
 export const DEFAULT_WORKER_ROLES: string[] = [
   'Mazdoor',
   'Rajmistri',
@@ -138,6 +142,7 @@ export const DEFAULT_WORKER_ROLES: string[] = [
 
 export interface Worker {
   id: string;
+  workerCategory?: WorkerDatabaseType;
   name: string;
   phone: string;
   role: WorkerRole;
@@ -149,6 +154,10 @@ export interface Worker {
   bankName?: string;
   bankAccountNumber?: string;
   ifscCode?: string;
+  jobCardNumber?: string;
+  vbWorkerType?: VbGramWorkerType;
+  ekycStatus?: EkycStatus;
+  headOfFamily?: boolean;
   assignedProjectIds: string[];
   active: boolean;
 }
