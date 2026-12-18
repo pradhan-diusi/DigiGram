@@ -660,6 +660,10 @@ function AppContent() {
                   onAddWorker={guardPerm('workers.manage', store.addWorker)}
                   onMarkAttendance={guardPerm('projects.attendance', store.markAttendance)}
                   onRemoveAttendance={guardedRemoveAttendance}
+                  onUpdateVbGramWageRates={guardPerm(
+                    'projects.attendance',
+                    store.updateVbGramWageRates
+                  )}
                   onAddWorkerPayment={guardPerm('payments.manage', store.addWorkerPayment)}
                   onAddExpense={guardPerm('projects.expenses', store.addExpense)}
                   onUpdateExpense={guardPerm('projects.expenses', store.updateExpense)}
@@ -693,6 +697,10 @@ function AppContent() {
                     'workers.manage',
                     store.importVbWorkersBulk,
                     { added: 0, updated: 0 }
+                  )}
+                  onUpdateVbGramWageRates={guardPerm(
+                    'workers.manage',
+                    store.updateVbGramWageRates
                   )}
                   onUpdateWorker={guardPerm('workers.manage', store.updateWorker)}
                   onDeleteWorker={guardedDeleteWorker}

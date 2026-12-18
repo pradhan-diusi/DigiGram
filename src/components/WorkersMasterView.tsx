@@ -18,6 +18,7 @@ import {
   type DigiGramData,
   type ManagedListKey,
   type PaymentMode,
+  type VbGramWageRates,
   type Vendor,
   type Worker,
   type WorkerPayment,
@@ -48,6 +49,10 @@ interface WorkersMasterViewProps {
     incoming: Array<Omit<Worker, 'id'>>,
     mode?: 'upsert' | 'skipDuplicates'
   ) => { added: number; updated: number };
+  onUpdateVbGramWageRates?: (
+    rates: VbGramWageRates,
+    options?: { syncExistingAttendance?: boolean }
+  ) => void;
   onUpdateWorker: (id: string, patch: Partial<Worker>) => void;
   onDeleteWorker: (id: string) => void;
   onAddWorkerPayment: (p: Omit<WorkerPayment, 'id'>) => void;
@@ -94,6 +99,7 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
   data,
   onAddWorker,
   onImportVbWorkersBulk,
+  onUpdateVbGramWageRates,
   onUpdateWorker,
   onDeleteWorker,
   onAddWorkerPayment,
@@ -499,6 +505,7 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
           data={data}
           onAddWorker={onAddWorker}
           onImportVbWorkersBulk={onImportVbWorkersBulk}
+          onUpdateVbGramWageRates={onUpdateVbGramWageRates}
           onUpdateWorker={onUpdateWorker}
           onDeleteWorker={onDeleteWorker}
           onAddCustomVillage={onAddCustomVillage}
@@ -1515,7 +1522,17 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
                             <td className="py-2 px-3 font-semibold text-emerald-700">
                               {projectMap.get(a.projectId)?.code ?? a.projectId}
                             </td>
-                            <td className="py-2 px-3 font-semibold text-indigo-700">{a.status}</td>
+                            <td className="py-2 px-3 font-semibold text-indigo-700">
+                              {a.status}
+                              {a.nmmsStatus && (
+                                <span className="ml-1.5 text-[10px] text-slate-600">
+                                  • NMMS: {a.nmmsStatus}
+                                  {a.nmmsStatus === 'Marked' && a.nmmsMarkedDate
+                                    ? ` (${formatDateIN(a.nmmsMarkedDate)})`
+                                    : ''}
+                                </span>
+                              )}
+                            </td>
                             <td className="py-2 px-3 text-right font-bold text-slate-900">
                               {formatINR(a.computedWage)}
                             </td>

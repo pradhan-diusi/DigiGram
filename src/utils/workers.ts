@@ -1,4 +1,4 @@
-import type { Project, Worker, WorkPlanItem } from '../types';
+import type { DigiGramData, Project, VbGramWageRates, VbGramWorkerType, Worker, WorkPlanItem } from '../types';
 
 export function isVbGramWorker(worker: Worker): boolean {
   return worker.workerCategory === 'vb-gram-g';
@@ -6,6 +6,21 @@ export function isVbGramWorker(worker: Worker): boolean {
 
 export function isEkycDone(status?: string): boolean {
   return status === 'Done' || status === 'eKYC Done';
+}
+
+export function getVbGramWageRates(data: DigiGramData): VbGramWageRates {
+  return {
+    skilledWage: Math.max(0, Number(data.vbGramWageRates?.skilledWage ?? 0)),
+    unskilledWage: Math.max(0, Number(data.vbGramWageRates?.unskilledWage ?? 0)),
+  };
+}
+
+export function getVbGramWorkerWage(
+  data: DigiGramData,
+  workerType?: VbGramWorkerType | string
+): number {
+  const rates = getVbGramWageRates(data);
+  return workerType === 'Skilled' ? rates.skilledWage : rates.unskilledWage;
 }
 
 /**

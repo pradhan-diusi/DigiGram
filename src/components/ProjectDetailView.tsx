@@ -18,9 +18,11 @@ import type {
   DailyLog,
   DigiGramData,
   Expense,
+  NmmsAttendanceStatus,
   Project,
   ProjectAssignment,
   ProjectDetailSubTab,
+  VbGramWageRates,
   Worker,
   WorkerPayment,
   WorkerRole,
@@ -63,7 +65,13 @@ interface ProjectDetailViewProps {
     dailyWageApplied: number;
     overtimeBonus?: number;
     taskNote?: string;
+    nmmsStatus?: NmmsAttendanceStatus;
+    nmmsMarkedDate?: string;
   }) => void;
+  onUpdateVbGramWageRates?: (
+    rates: VbGramWageRates,
+    options?: { syncExistingAttendance?: boolean }
+  ) => void;
   onRemoveAttendance: (id: string) => void;
   onAddWorkerPayment: (p: Omit<WorkerPayment, 'id'>) => void;
   onAddExpense: (exp: Omit<Expense, 'id'>) => void;
@@ -88,6 +96,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   onAddWorker,
   onMarkAttendance,
   onRemoveAttendance,
+  onUpdateVbGramWageRates,
   onAddWorkerPayment,
   onAddExpense,
   onUpdateExpense,
@@ -466,6 +475,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           onUnassignWorker={onUnassignWorker}
           onAddWorker={onAddWorker}
           onAddWorkerPayment={onAddWorkerPayment}
+          onUpdateVbGramWageRates={onUpdateVbGramWageRates}
         />
       )}
 
@@ -476,6 +486,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           onMarkAttendance={onMarkAttendance}
           onRemoveAttendance={onRemoveAttendance}
           onGoToTeam={() => onChangeSubTab('team')}
+          onUpdateVbGramWageRates={onUpdateVbGramWageRates}
         />
       )}
 

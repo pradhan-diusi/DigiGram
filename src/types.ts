@@ -171,7 +171,8 @@ export interface Worker {
   active: boolean;
 }
 
-export type AttendanceStatus = 'Full' | 'Half' | 'Absent' | 'Overtime';
+export type AttendanceStatus = 'Present' | 'Full' | 'Half' | 'Absent' | 'Overtime';
+export type NmmsAttendanceStatus = 'Marked' | 'Not Marked';
 
 export interface AttendanceRecord {
   id: string;
@@ -184,6 +185,13 @@ export interface AttendanceRecord {
   overtimeBonus: number;
   computedWage: number;
   taskNote: string;
+  nmmsStatus?: NmmsAttendanceStatus;
+  nmmsMarkedDate?: string; // YYYY-MM-DD
+}
+
+export interface VbGramWageRates {
+  skilledWage: number;
+  unskilledWage: number;
 }
 
 export type PaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'PFMS' | 'Credit / Udhar';
@@ -394,6 +402,7 @@ export interface DigiGramData {
   projects: Project[];
   workPlans?: WorkPlanItem[];
   workers: Worker[];
+  vbGramWageRates?: VbGramWageRates;
   vendors?: Vendor[];
   assignments: ProjectAssignment[];
   attendance: AttendanceRecord[];

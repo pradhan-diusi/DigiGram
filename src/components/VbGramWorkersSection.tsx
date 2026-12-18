@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   Filter,
   IdCard,
+  IndianRupee,
   LayoutGrid,
   Search,
   Table2,
@@ -21,14 +22,20 @@ import type {
   DigiGramData,
   EkycStatus,
   ManagedListKey,
+  VbGramWageRates,
   VbGramWorkerType,
   Worker,
   WorkerCaste,
   WorkerGender,
 } from '../types';
-import { getTodayISO } from '../utils/format';
+import { formatINR, getTodayISO } from '../utils/format';
 import { getDropdownOptions, getVillageWardOptions } from '../utils/lists';
-import { isEkycDone, isVbGramWorker } from '../utils/workers';
+import {
+  getVbGramWageRates,
+  getVbGramWorkerWage,
+  isEkycDone,
+  isVbGramWorker,
+} from '../utils/workers';
 import {
   downloadVbWorkerTemplate,
   parseVbWorkerFile,
@@ -36,6 +43,7 @@ import {
   VB_CASTES,
   VB_GENDERS,
 } from '../utils/vbWorkerImport';
+import { VbWageRatesModal } from './VbWageRatesModal';
 import { Badge, Modal, StatCard } from './ui/Primitives';
 
 interface VbGramWorkersSectionProps {
@@ -45,6 +53,10 @@ interface VbGramWorkersSectionProps {
     incoming: Array<Omit<Worker, 'id'>>,
     mode?: 'upsert' | 'skipDuplicates'
   ) => { added: number; updated: number };
+  onUpdateVbGramWageRates?: (
+    rates: VbGramWageRates,
+    options?: { syncExistingAttendance?: boolean }
+  ) => void;
   onUpdateWorker: (id: string, patch: Partial<Worker>) => void;
   onDeleteWorker: (id: string) => void;
   onAddCustomVillage: (name: string) => void;
@@ -76,6 +88,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
   data,
   onAddWorker,
   onImportVbWorkersBulk,
+  onUpdateVbGramWageRates,
   onUpdateWorker,
   onDeleteWorker,
   onAddCustomVillage,
@@ -85,6 +98,8 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
 }) => {
   const vbWorkers = useMemo(() => data.workers.filter(isVbGramWorker), [data.workers]);
   const availableVillages = useMemo(() => getDropdownOptions(data, 'villages'), [data]);
+  const vbRates = useMemo(() => getVbGramWageRates(data), [data]);
+  const [wageModalOpen, setWageModalOpen] = useState(false);
 
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -327,7 +342,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
       name: cleanName,
       phone: existing?.phone ?? '',
       role: form.vbWorkerType,
-      defaultDailyWage: existing?.defaultDailyWage ?? 0,
+      defaultDailyWage: getVbGramWorkerWage(data, form.vbWorkerType) || existing?.defaultDailyWage || 0,
       village: finalVillage,
       ward: finalWard,
       villageOrWard: combinedLocation,
@@ -583,6 +598,33 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
           icon={<IdCard className="w-5 h-5" />}
           tone="indigo"
         />
+      </div>
+
+      {/* Skilled / Unskilled Labour Wage Rate Bar */}
+      <div className="bg-orange-50/70 border border-orange-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span className="font-bold text-orange-900 inline-flex items-center gap-1.5">
+            <IndianRupee className="w-4 h-4 text-orange-600" />
+            Labour Wage Rates (Auto-applied to VB-GRAM-G Projects):
+          </span>
+          <span className="text-slate-700">
+            Skilled Labour:{' '}
+            <strong className="text-slate-900 text-sm">{formatINR(vbRates.skilledWage)}/day</strong>
+          </span>
+          <span className="text-slate-700">
+            Unskilled Labour:{' '}
+            <strong className="text-slate-900 text-sm">{formatINR(vbRates.unskilledWage)}/day</strong>
+          </span>
+        </div>
+        {onUpdateVbGramWageRates && (
+          <button
+            type="button"
+            onClick={() => setWageModalOpen(true)}
+            className="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs shrink-0"
+          >
+            Set / Edit Wage Rates
+          </button>
+        )}
       </div>
 
       {/* Search & Filters */}
@@ -1472,6 +1514,15 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
           </div>
         </div>
       </Modal>
+
+      {onUpdateVbGramWageRates && (
+        <VbWageRatesModal
+          open={wageModalOpen}
+          onClose={() => setWageModalOpen(false)}
+          currentRates={vbRates}
+          onSave={onUpdateVbGramWageRates}
+        />
+      )}
     </div>
   );
 };

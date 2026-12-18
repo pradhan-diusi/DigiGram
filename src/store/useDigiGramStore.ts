@@ -10,9 +10,11 @@ import type {
   Expense,
   GramAsset,
   ManagedListKey,
+  NmmsAttendanceStatus,
   PortalSetupSettings,
   Project,
   ProjectAssignment,
+  VbGramWageRates,
   Vendor,
   Worker,
   WorkerPayment,
@@ -29,6 +31,7 @@ import {
   SUPER_ADMIN_USER_ID,
 } from '../utils/rbac';
 import { findDuplicateProject } from '../utils/validation';
+import { getVbGramWorkerWage, isVbGramProject, isVbGramWorker } from '../utils/workers';
 
 const STORAGE_KEY = 'digigram_crm_data_v1';
 const SYNC_META_KEY = 'digigram_sync_meta_v1';
@@ -82,6 +85,13 @@ function normalizeData(parsed: Partial<DigiGramData>): DigiGramData {
     projects: Array.isArray(parsed.projects) ? parsed.projects : [],
     workPlans: Array.isArray(parsed.workPlans) ? parsed.workPlans : [],
     workers,
+    vbGramWageRates:
+      parsed.vbGramWageRates && typeof parsed.vbGramWageRates === 'object'
+        ? {
+            skilledWage: Math.max(0, Number(parsed.vbGramWageRates.skilledWage ?? 0)),
+            unskilledWage: Math.max(0, Number(parsed.vbGramWageRates.unskilledWage ?? 0)),
+          }
+        : undefined,
     vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
     assignments,
     attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
@@ -665,11 +675,16 @@ export function useDigiGramStore() {
       const incomingByKey = new Map<string, Omit<Worker, 'id'>>();
       const toInsert: Worker[] = [];
       for (const item of normalizedIncoming) {
-        const k = keyOf(item.jobCardNumber, item.name);
+        const resolvedWage =
+          item.defaultDailyWage > 0
+            ? item.defaultDailyWage
+            : getVbGramWorkerWage(prev, item.vbWorkerType);
+        const enrichedItem = { ...item, defaultDailyWage: resolvedWage };
+        const k = keyOf(enrichedItem.jobCardNumber, enrichedItem.name);
         if (byKey.has(k)) {
-          if (mode === 'upsert') incomingByKey.set(k, item);
+          if (mode === 'upsert') incomingByKey.set(k, enrichedItem);
         } else {
-          toInsert.push({ ...item, id: generateId('wrk') });
+          toInsert.push({ ...enrichedItem, id: generateId('wrk') });
         }
       }
 
@@ -683,7 +698,7 @@ export function useDigiGramStore() {
           id: w.id,
           assignedProjectIds: w.assignedProjectIds,
           phone: w.phone || patch.phone,
-          defaultDailyWage: w.defaultDailyWage || patch.defaultDailyWage,
+          defaultDailyWage: w.defaultDailyWage > 0 ? w.defaultDailyWage : patch.defaultDailyWage,
         };
       });
 
@@ -759,6 +774,72 @@ export function useDigiGramStore() {
       attendance: prev.attendance.filter((a) => a.workerId !== id),
       workerPayments: prev.workerPayments.filter((wp) => wp.workerId !== id),
     }));
+  };
+
+  // VB-GRAM-G Wage Rates (Skilled & Unskilled) synced across VB workers & VB projects
+  const updateVbGramWageRates = (
+    rates: VbGramWageRates,
+    options?: { syncExistingAttendance?: boolean }
+  ) => {
+    const cleanRates: VbGramWageRates = {
+      skilledWage: Math.max(0, Math.round(Number(rates.skilledWage) || 0)),
+      unskilledWage: Math.max(0, Math.round(Number(rates.unskilledWage) || 0)),
+    };
+    const syncAtt = options?.syncExistingAttendance ?? true;
+
+    setData((prev) => {
+      const workPlans = prev.workPlans ?? [];
+      const vbProjectIds = new Set(
+        prev.projects.filter((p) => isVbGramProject(p, workPlans)).map((p) => p.id)
+      );
+      const vbWorkerTypes = new Map<string, 'Skilled' | 'Unskilled'>();
+      for (const w of prev.workers) {
+        if (isVbGramWorker(w)) {
+          vbWorkerTypes.set(w.id, w.vbWorkerType === 'Skilled' ? 'Skilled' : 'Unskilled');
+        }
+      }
+
+      const rateFor = (workerId: string) =>
+        vbWorkerTypes.get(workerId) === 'Skilled'
+          ? cleanRates.skilledWage
+          : cleanRates.unskilledWage;
+
+      const nextWorkers = prev.workers.map((w) => {
+        if (!isVbGramWorker(w)) return w;
+        const nextWage =
+          w.vbWorkerType === 'Skilled' ? cleanRates.skilledWage : cleanRates.unskilledWage;
+        return { ...w, defaultDailyWage: nextWage };
+      });
+
+      const nextAssignments = prev.assignments.map((a) => {
+        if (!vbProjectIds.has(a.projectId) || !vbWorkerTypes.has(a.workerId)) return a;
+        return { ...a, dailyWage: rateFor(a.workerId) };
+      });
+
+      const nextAttendance = syncAtt
+        ? prev.attendance.map((att) => {
+            if (!vbProjectIds.has(att.projectId) || !vbWorkerTypes.has(att.workerId)) return att;
+            const nextRate = rateFor(att.workerId);
+            const nextComputed =
+              att.status === 'Absent'
+                ? 0
+                : Math.round(nextRate * (att.multiplier || 1) + (att.overtimeBonus ?? 0));
+            return {
+              ...att,
+              dailyWageApplied: nextRate,
+              computedWage: nextComputed,
+            };
+          })
+        : prev.attendance;
+
+      return {
+        ...prev,
+        vbGramWageRates: cleanRates,
+        workers: nextWorkers,
+        assignments: nextAssignments,
+        attendance: nextAttendance,
+      };
+    });
   };
 
   // Vendors (Hardware, Transport, Khacchar Dhulai)
@@ -860,9 +941,11 @@ export function useDigiGramStore() {
     dailyWageApplied: number;
     overtimeBonus?: number;
     taskNote?: string;
+    nmmsStatus?: NmmsAttendanceStatus;
+    nmmsMarkedDate?: string;
   }) => {
     const multiplier =
-      params.status === 'Full' || params.status === 'Overtime'
+      params.status === 'Present' || params.status === 'Full' || params.status === 'Overtime'
         ? 1
         : params.status === 'Half'
           ? 0.5
@@ -880,6 +963,14 @@ export function useDigiGramStore() {
           a.workerId === params.workerId &&
           a.date === params.date
       );
+      const prevRec = existingIdx >= 0 ? prev.attendance[existingIdx] : undefined;
+      const nextNmmsStatus = params.nmmsStatus ?? prevRec?.nmmsStatus;
+      const nextNmmsMarkedDate =
+        nextNmmsStatus === 'Not Marked'
+          ? undefined
+          : params.nmmsMarkedDate !== undefined
+            ? params.nmmsMarkedDate || undefined
+            : prevRec?.nmmsMarkedDate;
       const record: AttendanceRecord = {
         id: existingIdx >= 0 ? prev.attendance[existingIdx].id : generateId('att'),
         projectId: params.projectId,
@@ -891,6 +982,8 @@ export function useDigiGramStore() {
         overtimeBonus,
         computedWage,
         taskNote: params.taskNote ?? (existingIdx >= 0 ? prev.attendance[existingIdx].taskNote : ''),
+        nmmsStatus: nextNmmsStatus,
+        nmmsMarkedDate: nextNmmsMarkedDate,
       };
       if (existingIdx >= 0) {
         const next = [...prev.attendance];
@@ -1540,6 +1633,7 @@ export function useDigiGramStore() {
     deleteProject,
     addWorker,
     importVbWorkersBulk,
+    updateVbGramWageRates,
     updateWorker,
     deleteWorker,
     addVendor,

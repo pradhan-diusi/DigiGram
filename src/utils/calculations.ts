@@ -147,7 +147,7 @@ export function computeWorkerLedger(
   let totalEarned = 0;
 
   for (const a of att) {
-    if (a.status === 'Full') fullDays += 1;
+    if (a.status === 'Full' || a.status === 'Present') fullDays += 1;
     else if (a.status === 'Half') halfDays += 1;
     else if (a.status === 'Overtime') overtimeDays += 1;
     else absentDays += 1;

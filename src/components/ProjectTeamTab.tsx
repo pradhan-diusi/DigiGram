@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   Edit3,
+  IndianRupee,
   Plus,
   Search,
   UserMinus,
@@ -14,6 +15,7 @@ import type {
   PaymentMode,
   Project,
   ProjectAssignment,
+  VbGramWageRates,
   VbGramWorkerType,
   Worker,
   WorkerCaste,
@@ -26,7 +28,14 @@ import { formatINR, getTodayISO } from '../utils/format';
 import { getDropdownOptions, getVillageWardOptions } from '../utils/lists';
 import { sanitizeIntegerInput } from '../utils/validation';
 import { VB_CASTES, VB_GENDERS } from '../utils/vbWorkerImport';
-import { isEkycDone, isVbGramProject, isVbGramWorker } from '../utils/workers';
+import {
+  getVbGramWageRates,
+  getVbGramWorkerWage,
+  isEkycDone,
+  isVbGramProject,
+  isVbGramWorker,
+} from '../utils/workers';
+import { VbWageRatesModal } from './VbWageRatesModal';
 import { Badge, Modal } from './ui/Primitives';
 
 interface ProjectTeamTabProps {
@@ -46,6 +55,10 @@ interface ProjectTeamTabProps {
   onUnassignWorker: (projectId: string, workerId: string) => void;
   onAddWorker: (w: Omit<Worker, 'id'>) => Worker;
   onAddWorkerPayment: (p: Omit<WorkerPayment, 'id'>) => void;
+  onUpdateVbGramWageRates?: (
+    rates: VbGramWageRates,
+    options?: { syncExistingAttendance?: boolean }
+  ) => void;
 }
 
 export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
@@ -56,7 +69,9 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
   onUnassignWorker,
   onAddWorker,
   onAddWorkerPayment,
+  onUpdateVbGramWageRates,
 }) => {
+  const [wageModalOpen, setWageModalOpen] = useState(false);
   const [roleFilter, setRoleFilter] = useState<WorkerRole | 'ALL'>('ALL');
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [pickerRoleFilter, setPickerRoleFilter] = useState<WorkerRole | 'ALL'>('ALL');
@@ -228,7 +243,7 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
         name: cleanName,
         phone: '',
         role: quickVbForm.vbWorkerType,
-        defaultDailyWage: 0,
+        defaultDailyWage: getVbGramWorkerWage(data, quickVbForm.vbWorkerType),
         village,
         ward,
         villageOrWard: village && ward ? `${village} (${ward})` : village || ward,
@@ -329,6 +344,35 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
           <UserPlus className="w-4 h-4" /> Assign Workers from Master
         </button>
       </div>
+
+      {/* VB-GRAM-G Wage Rate Banner */}
+      {isVbProject && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 border bg-orange-50/70 border-orange-200 text-xs text-slate-800">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="font-bold inline-flex items-center gap-1 text-orange-800">
+              <IndianRupee className="w-3.5 h-3.5" />
+              VB-GRAM-G Labour Wage Rates:
+            </span>
+            <span>
+              Skilled:{' '}
+              <strong>{formatINR(getVbGramWageRates(data).skilledWage)}/day</strong>
+            </span>
+            <span>
+              Unskilled:{' '}
+              <strong>{formatINR(getVbGramWageRates(data).unskilledWage)}/day</strong>
+            </span>
+          </div>
+          {onUpdateVbGramWageRates && (
+            <button
+              type="button"
+              onClick={() => setWageModalOpen(true)}
+              className="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs shrink-0"
+            >
+              Set / Edit Wage Rates
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Role Filter Bar */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -845,7 +889,10 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                             projectId: project.id,
                             workerId: w.id,
                             role: roleLabel,
-                            dailyWage: w.defaultDailyWage,
+                            dailyWage: isVbProject
+                              ? getVbGramWorkerWage(data, w.vbWorkerType ?? roleLabel) ||
+                                w.defaultDailyWage
+                              : w.defaultDailyWage,
                           });
                         }
                       }}
@@ -1017,6 +1064,15 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
           </form>
         )}
       </Modal>
+
+      {onUpdateVbGramWageRates && (
+        <VbWageRatesModal
+          open={wageModalOpen}
+          onClose={() => setWageModalOpen(false)}
+          currentRates={getVbGramWageRates(data)}
+          onSave={onUpdateVbGramWageRates}
+        />
+      )}
     </div>
   );
 };
