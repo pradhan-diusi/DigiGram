@@ -44,6 +44,10 @@ import { VendorsMasterSection } from './VendorsMasterSection';
 interface WorkersMasterViewProps {
   data: DigiGramData;
   onAddWorker: (w: Omit<Worker, 'id'>) => Worker;
+  onImportVbWorkersBulk?: (
+    incoming: Array<Omit<Worker, 'id'>>,
+    mode?: 'upsert' | 'skipDuplicates'
+  ) => { added: number; updated: number };
   onUpdateWorker: (id: string, patch: Partial<Worker>) => void;
   onDeleteWorker: (id: string) => void;
   onAddWorkerPayment: (p: Omit<WorkerPayment, 'id'>) => void;
@@ -89,6 +93,7 @@ const STATUS_LEDGER_BADGE: Record<
 export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
   data,
   onAddWorker,
+  onImportVbWorkersBulk,
   onUpdateWorker,
   onDeleteWorker,
   onAddWorkerPayment,
@@ -493,6 +498,7 @@ export const WorkersMasterView: React.FC<WorkersMasterViewProps> = ({
         <VbGramWorkersSection
           data={data}
           onAddWorker={onAddWorker}
+          onImportVbWorkersBulk={onImportVbWorkersBulk}
           onUpdateWorker={onUpdateWorker}
           onDeleteWorker={onDeleteWorker}
           onAddCustomVillage={onAddCustomVillage}

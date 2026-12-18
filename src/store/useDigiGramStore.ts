@@ -617,6 +617,133 @@ export function useDigiGramStore() {
     return created;
   };
 
+  const importVbWorkersBulk = (
+    incoming: Array<Omit<Worker, 'id'>>,
+    mode: 'upsert' | 'skipDuplicates' = 'upsert'
+  ): { added: number; updated: number } => {
+    if (incoming.length === 0) return { added: 0, updated: 0 };
+    const keyOf = (jobCard?: string, name?: string) =>
+      `${(jobCard ?? '').trim().toLowerCase()}::${(name ?? '').trim().toLowerCase()}`;
+
+    let added = 0;
+    let updated = 0;
+    const seenKeys = new Set<string>();
+    const normalizedIncoming: Array<Omit<Worker, 'id'>> = [];
+
+    for (const item of incoming) {
+      const k = keyOf(item.jobCardNumber, item.name);
+      if (!item.name.trim() || !item.jobCardNumber?.trim() || seenKeys.has(k)) continue;
+      seenKeys.add(k);
+      normalizedIncoming.push({
+        ...item,
+        workerCategory: 'vb-gram-g',
+      });
+    }
+
+    const existingVbKeys = new Set(
+      dataRef.current.workers
+        .filter((w) => w.workerCategory === 'vb-gram-g')
+        .map((w) => keyOf(w.jobCardNumber, w.name))
+    );
+    for (const item of normalizedIncoming) {
+      const k = keyOf(item.jobCardNumber, item.name);
+      if (existingVbKeys.has(k)) {
+        if (mode === 'upsert') updated += 1;
+      } else {
+        added += 1;
+      }
+    }
+
+    setData((prev) => {
+      const byKey = new Map<string, Worker>();
+      for (const w of prev.workers) {
+        if (w.workerCategory === 'vb-gram-g') {
+          byKey.set(keyOf(w.jobCardNumber, w.name), w);
+        }
+      }
+
+      const incomingByKey = new Map<string, Omit<Worker, 'id'>>();
+      const toInsert: Worker[] = [];
+      for (const item of normalizedIncoming) {
+        const k = keyOf(item.jobCardNumber, item.name);
+        if (byKey.has(k)) {
+          if (mode === 'upsert') incomingByKey.set(k, item);
+        } else {
+          toInsert.push({ ...item, id: generateId('wrk') });
+        }
+      }
+
+      const updatedExisting = prev.workers.map((w) => {
+        if (w.workerCategory !== 'vb-gram-g') return w;
+        const patch = incomingByKey.get(keyOf(w.jobCardNumber, w.name));
+        if (!patch) return w;
+        return {
+          ...w,
+          ...patch,
+          id: w.id,
+          assignedProjectIds: w.assignedProjectIds,
+          phone: w.phone || patch.phone,
+          defaultDailyWage: w.defaultDailyWage || patch.defaultDailyWage,
+        };
+      });
+
+      const mergeUnique = (existing: string[] | undefined, vals: string[]) => {
+        const list = [...(existing ?? [])];
+        const set = new Set(list.map((v) => v.toLowerCase()));
+        for (const raw of vals) {
+          const clean = raw.trim();
+          if (clean && !set.has(clean.toLowerCase())) {
+            set.add(clean.toLowerCase());
+            list.push(clean);
+          }
+        }
+        return list;
+      };
+
+      const nextCustomWards = { ...(prev.customVillageWards ?? {}) };
+      const nextManagedWards = prev.managedLists?.villageWards
+        ? { ...prev.managedLists.villageWards }
+        : undefined;
+
+      for (const item of normalizedIncoming) {
+        if (item.village && item.ward) {
+          nextCustomWards[item.village] = mergeUnique(nextCustomWards[item.village], [item.ward]);
+          if (nextManagedWards && Array.isArray(nextManagedWards[item.village])) {
+            nextManagedWards[item.village] = mergeUnique(nextManagedWards[item.village], [item.ward]);
+          }
+        }
+      }
+
+      const nextManaged = prev.managedLists
+        ? {
+            ...prev.managedLists,
+            ...(Array.isArray(prev.managedLists.villages)
+              ? {
+                  villages: mergeUnique(
+                    prev.managedLists.villages,
+                    normalizedIncoming.map((w) => w.village ?? '')
+                  ),
+                }
+              : {}),
+            ...(nextManagedWards ? { villageWards: nextManagedWards } : {}),
+          }
+        : undefined;
+
+      return {
+        ...prev,
+        workers: [...toInsert, ...updatedExisting],
+        customVillages: mergeUnique(
+          prev.customVillages,
+          normalizedIncoming.map((w) => w.village ?? '')
+        ),
+        customVillageWards: nextCustomWards,
+        managedLists: nextManaged,
+      };
+    });
+
+    return { added, updated };
+  };
+
   const updateWorker = (id: string, patch: Partial<Worker>) => {
     setData((prev) => ({
       ...prev,
@@ -1412,6 +1539,7 @@ export function useDigiGramStore() {
     updateProject,
     deleteProject,
     addWorker,
+    importVbWorkersBulk,
     updateWorker,
     deleteWorker,
     addVendor,

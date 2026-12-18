@@ -128,7 +128,9 @@ export type WorkerRole = string;
 
 export type WorkerDatabaseType = 'regular' | 'vb-gram-g';
 export type VbGramWorkerType = 'Skilled' | 'Unskilled';
-export type EkycStatus = 'eKYC Done' | 'Pending';
+export type EkycStatus = 'Done' | 'Pending' | 'eKYC Done';
+export type WorkerGender = 'Male' | 'Female' | 'Other';
+export type WorkerCaste = 'General' | 'SC' | 'ST' | 'OBC' | 'Other';
 
 export const DEFAULT_WORKER_ROLES: string[] = [
   'Mazdoor',
@@ -155,8 +157,15 @@ export interface Worker {
   bankAccountNumber?: string;
   ifscCode?: string;
   jobCardNumber?: string;
+  headOfHouseholdName?: string;
+  caste?: WorkerCaste;
+  fatherHusbandName?: string;
+  gender?: WorkerGender;
+  disabled?: boolean;
   vbWorkerType?: VbGramWorkerType;
   ekycStatus?: EkycStatus;
+  ekycDoneBy?: string;
+  ekycDoneOn?: string;
   headOfFamily?: boolean;
   assignedProjectIds: string[];
   active: boolean;

@@ -1,17 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Download,
   Edit3,
+  FileSpreadsheet,
   Filter,
   IdCard,
   LayoutGrid,
   Search,
   Table2,
   Trash2,
-  UserCheck,
+  Upload,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -21,15 +23,28 @@ import type {
   ManagedListKey,
   VbGramWorkerType,
   Worker,
+  WorkerCaste,
+  WorkerGender,
 } from '../types';
 import { getTodayISO } from '../utils/format';
 import { getDropdownOptions, getVillageWardOptions } from '../utils/lists';
-import { isVbGramWorker } from '../utils/workers';
+import { isEkycDone, isVbGramWorker } from '../utils/workers';
+import {
+  downloadVbWorkerTemplate,
+  parseVbWorkerFile,
+  type ParsedVbWorkerRow,
+  VB_CASTES,
+  VB_GENDERS,
+} from '../utils/vbWorkerImport';
 import { Badge, Modal, StatCard } from './ui/Primitives';
 
 interface VbGramWorkersSectionProps {
   data: DigiGramData;
   onAddWorker: (w: Omit<Worker, 'id'>) => Worker;
+  onImportVbWorkersBulk?: (
+    incoming: Array<Omit<Worker, 'id'>>,
+    mode?: 'upsert' | 'skipDuplicates'
+  ) => { added: number; updated: number };
   onUpdateWorker: (id: string, patch: Partial<Worker>) => void;
   onDeleteWorker: (id: string) => void;
   onAddCustomVillage: (name: string) => void;
@@ -43,17 +58,24 @@ interface VbGramWorkersSectionProps {
 interface VbWorkerForm {
   village: string;
   ward: string;
-  jobCardNumber: string;
+  headOfHouseholdName: string;
+  caste: WorkerCaste;
   name: string;
+  fatherHusbandName: string;
+  gender: WorkerGender;
+  jobCardNumber: string;
+  disabled: boolean;
   vbWorkerType: VbGramWorkerType;
-  ekycStatus: EkycStatus;
-  headOfFamily: boolean;
+  ekycStatus: 'Done' | 'Pending';
+  ekycDoneBy: string;
+  ekycDoneOn: string;
   active: boolean;
 }
 
 export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
   data,
   onAddWorker,
+  onImportVbWorkersBulk,
   onUpdateWorker,
   onDeleteWorker,
   onAddCustomVillage,
@@ -69,8 +91,8 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
   const [search, setSearch] = useState('');
   const [villageFilter, setVillageFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<VbGramWorkerType | 'ALL'>('ALL');
-  const [ekycFilter, setEkycFilter] = useState<EkycStatus | 'ALL'>('ALL');
-  const [hofFilter, setHofFilter] = useState<'ALL' | 'YES' | 'NO'>('ALL');
+  const [ekycFilter, setEkycFilter] = useState<'ALL' | 'Done' | 'Pending'>('ALL');
+  const [casteFilter, setCasteFilter] = useState<WorkerCaste | 'ALL'>('ALL');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -80,14 +102,31 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
   const [addingCustomWard, setAddingCustomWard] = useState(false);
   const [customWardInput, setCustomWardInput] = useState('');
 
+  // Bulk Upload state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkParsing, setBulkParsing] = useState(false);
+  const [bulkFileName, setBulkFileName] = useState('');
+  const [bulkRows, setBulkRows] = useState<ParsedVbWorkerRow[]>([]);
+  const [bulkSelected, setBulkSelected] = useState<Record<number, boolean>>({});
+  const [bulkMode, setBulkMode] = useState<'upsert' | 'skipDuplicates'>('upsert');
+  const [bulkError, setBulkError] = useState('');
+  const [importNotice, setImportNotice] = useState('');
+
   const [form, setForm] = useState<VbWorkerForm>({
     village: availableVillages[0] ?? '',
     ward: '',
-    jobCardNumber: '',
+    headOfHouseholdName: '',
+    caste: 'General',
     name: '',
+    fatherHusbandName: '',
+    gender: 'Male',
+    jobCardNumber: '',
+    disabled: false,
     vbWorkerType: 'Unskilled',
     ekycStatus: 'Pending',
-    headOfFamily: false,
+    ekycDoneBy: '',
+    ekycDoneOn: '',
     active: true,
   });
 
@@ -108,31 +147,35 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
       if (villageFilter !== 'ALL' && (w.village ?? '') !== villageFilter) return false;
       const wType: VbGramWorkerType = w.vbWorkerType === 'Skilled' ? 'Skilled' : 'Unskilled';
       if (typeFilter !== 'ALL' && wType !== typeFilter) return false;
-      const wEkyc: EkycStatus = w.ekycStatus === 'eKYC Done' ? 'eKYC Done' : 'Pending';
-      if (ekycFilter !== 'ALL' && wEkyc !== ekycFilter) return false;
-      const isHof = Boolean(w.headOfFamily);
-      if (hofFilter === 'YES' && !isHof) return false;
-      if (hofFilter === 'NO' && isHof) return false;
+      const done = isEkycDone(w.ekycStatus);
+      if (ekycFilter === 'Done' && !done) return false;
+      if (ekycFilter === 'Pending' && done) return false;
+      if (casteFilter !== 'ALL' && (w.caste ?? 'General') !== casteFilter) return false;
       if (!q) return true;
       return (
         w.name.toLowerCase().includes(q) ||
         (w.jobCardNumber ?? '').toLowerCase().includes(q) ||
+        (w.headOfHouseholdName ?? '').toLowerCase().includes(q) ||
+        (w.fatherHusbandName ?? '').toLowerCase().includes(q) ||
         (w.village ?? '').toLowerCase().includes(q) ||
-        (w.ward ?? '').toLowerCase().includes(q)
+        (w.ward ?? '').toLowerCase().includes(q) ||
+        (w.ekycDoneBy ?? '').toLowerCase().includes(q)
       );
     });
-  }, [vbWorkers, search, villageFilter, typeFilter, ekycFilter, hofFilter]);
+  }, [vbWorkers, search, villageFilter, typeFilter, ekycFilter, casteFilter]);
 
   const stats = useMemo(() => {
     let skilled = 0;
     let unskilled = 0;
     let ekycDone = 0;
-    let hofYes = 0;
+    let disabledCount = 0;
+    const jobCards = new Set<string>();
     for (const w of filteredWorkers) {
       if (w.vbWorkerType === 'Skilled') skilled += 1;
       else unskilled += 1;
-      if (w.ekycStatus === 'eKYC Done') ekycDone += 1;
-      if (w.headOfFamily) hofYes += 1;
+      if (isEkycDone(w.ekycStatus)) ekycDone += 1;
+      if (w.disabled) disabledCount += 1;
+      if (w.jobCardNumber?.trim()) jobCards.add(w.jobCardNumber.trim().toLowerCase());
     }
     return {
       total: filteredWorkers.length,
@@ -140,7 +183,8 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
       unskilled,
       ekycDone,
       ekycPending: filteredWorkers.length - ekycDone,
-      hofYes,
+      disabledCount,
+      uniqueJobCards: jobCards.size,
     };
   }, [filteredWorkers]);
 
@@ -156,11 +200,17 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
     setForm({
       village: defV,
       ward: defWards.length === 1 ? defWards[0] : '',
-      jobCardNumber: '',
+      headOfHouseholdName: '',
+      caste: 'General',
       name: '',
+      fatherHusbandName: '',
+      gender: 'Male',
+      jobCardNumber: '',
+      disabled: false,
       vbWorkerType: 'Unskilled',
       ekycStatus: 'Pending',
-      headOfFamily: false,
+      ekycDoneBy: '',
+      ekycDoneOn: '',
       active: true,
     });
     setModalOpen(true);
@@ -176,11 +226,17 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
     setForm({
       village: w.village ?? '',
       ward: w.ward ?? '',
-      jobCardNumber: w.jobCardNumber ?? '',
+      headOfHouseholdName: w.headOfHouseholdName ?? (w.headOfFamily ? w.name : ''),
+      caste: w.caste ?? 'General',
       name: w.name,
+      fatherHusbandName: w.fatherHusbandName ?? '',
+      gender: w.gender ?? 'Male',
+      jobCardNumber: w.jobCardNumber ?? '',
+      disabled: Boolean(w.disabled),
       vbWorkerType: w.vbWorkerType === 'Skilled' ? 'Skilled' : 'Unskilled',
-      ekycStatus: w.ekycStatus === 'eKYC Done' ? 'eKYC Done' : 'Pending',
-      headOfFamily: Boolean(w.headOfFamily),
+      ekycStatus: isEkycDone(w.ekycStatus) ? 'Done' : 'Pending',
+      ekycDoneBy: w.ekycDoneBy ?? '',
+      ekycDoneOn: w.ekycDoneOn ?? '',
       active: w.active !== false,
     });
     setModalOpen(true);
@@ -218,6 +274,9 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
     e.preventDefault();
     const cleanName = form.name.trim();
     const cleanJobCard = form.jobCardNumber.trim();
+    const cleanHead = form.headOfHouseholdName.trim();
+    const cleanFatherHusband = form.fatherHusbandName.trim();
+    const cleanDoneBy = form.ekycDoneBy.trim();
 
     let finalVillage = form.village.trim();
     if (addingCustomVillage && customVillageInput.trim()) {
@@ -239,7 +298,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
       return;
     }
     if (!cleanName) {
-      setFormError('Worker Naam zaroori hai.');
+      setFormError('Name of Applicant zaroori hai.');
       return;
     }
 
@@ -251,7 +310,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
     );
     if (dup) {
       setFormError(
-        `Worker "${cleanName}" (Job Card: ${cleanJobCard}) VB-GRAM-G list mein pehle se maujood hai.`
+        `Applicant "${cleanName}" (Job Card: ${cleanJobCard}) VB-GRAM-G list mein pehle se maujood hai.`
       );
       return;
     }
@@ -262,6 +321,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
         : finalVillage || finalWard || '';
 
     const existing = editingId ? vbWorkers.find((w) => w.id === editingId) : undefined;
+    const finalEkycStatus: EkycStatus = form.ekycStatus;
     const payload: Omit<Worker, 'id'> = {
       workerCategory: 'vb-gram-g',
       name: cleanName,
@@ -275,10 +335,20 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
       bankName: existing?.bankName,
       bankAccountNumber: existing?.bankAccountNumber,
       ifscCode: existing?.ifscCode,
+      headOfHouseholdName: cleanHead,
+      caste: form.caste,
+      fatherHusbandName: cleanFatherHusband,
+      gender: form.gender,
       jobCardNumber: cleanJobCard,
+      disabled: form.disabled,
       vbWorkerType: form.vbWorkerType,
-      ekycStatus: form.ekycStatus,
-      headOfFamily: form.headOfFamily,
+      ekycStatus: finalEkycStatus,
+      ekycDoneBy: form.ekycStatus === 'Done' ? cleanDoneBy : cleanDoneBy,
+      ekycDoneOn: form.ekycDoneOn.trim(),
+      headOfFamily:
+        cleanHead !== ''
+          ? cleanHead.toLowerCase() === cleanName.toLowerCase()
+          : Boolean(existing?.headOfFamily),
       assignedProjectIds: existing?.assignedProjectIds ?? [],
       active: form.active,
     };
@@ -291,17 +361,89 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
     setModalOpen(false);
   };
 
+  // Bulk Upload handlers
+  const openBulkModal = () => {
+    setBulkError('');
+    setBulkFileName('');
+    setBulkRows([]);
+    setBulkSelected({});
+    setBulkMode('upsert');
+    setBulkOpen(true);
+  };
+
+  const handleBulkFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBulkError('');
+    setBulkParsing(true);
+    setBulkFileName(file.name);
+    try {
+      const parsed = await parseVbWorkerFile(file);
+      if (parsed.length === 0) {
+        setBulkError('File mein koi valid data rows nahi mile. Please check template columns.');
+        setBulkRows([]);
+        setBulkSelected({});
+      } else {
+        setBulkRows(parsed);
+        const sel: Record<number, boolean> = {};
+        for (const r of parsed) {
+          if (r.valid) sel[r.rowNumber] = true;
+        }
+        setBulkSelected(sel);
+      }
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : 'Excel / CSV file parse karne mein error aaya.');
+      setBulkRows([]);
+      setBulkSelected({});
+    } finally {
+      setBulkParsing(false);
+    }
+  };
+
+  const selectedBulkWorkers = useMemo(
+    () => bulkRows.filter((r) => r.valid && bulkSelected[r.rowNumber]).map((r) => r.worker),
+    [bulkRows, bulkSelected]
+  );
+
+  const validBulkCount = useMemo(() => bulkRows.filter((r) => r.valid).length, [bulkRows]);
+  const invalidBulkCount = useMemo(() => bulkRows.filter((r) => !r.valid).length, [bulkRows]);
+
+  const handleConfirmBulkImport = () => {
+    if (selectedBulkWorkers.length === 0) return;
+    if (onImportVbWorkersBulk) {
+      const res = onImportVbWorkersBulk(selectedBulkWorkers, bulkMode);
+      setImportNotice(
+        `Bulk Import complete: ${res.added} new workers added, ${res.updated} existing workers updated.`
+      );
+    } else {
+      let added = 0;
+      for (const w of selectedBulkWorkers) {
+        onAddWorker(w);
+        added += 1;
+      }
+      setImportNotice(`Bulk Import complete: ${added} workers added.`);
+    }
+    setBulkOpen(false);
+  };
+
   const exportExcel = () => {
     if (filteredWorkers.length === 0) return;
     const rows = filteredWorkers.map((w, idx) => ({
       SN: idx + 1,
       Village: w.village ?? '',
-      'Ward No.': w.ward ?? '',
-      'Job Card Number': w.jobCardNumber ?? '',
-      'Worker Name': w.name,
-      'Worker Type': w.vbWorkerType ?? 'Unskilled',
-      'eKYC Status': w.ekycStatus ?? 'Pending',
-      'Head of the Family': w.headOfFamily ? 'Yes' : 'No',
+      Ward: w.ward ?? '',
+      'Head of HouseHold - Name': w.headOfHouseholdName ?? (w.headOfFamily ? w.name : ''),
+      Caste: w.caste ?? 'General',
+      'Name of Applicant': w.name,
+      'Father/Husband Name': w.fatherHusbandName ?? '',
+      Gender: w.gender ?? '',
+      'Job card number': w.jobCardNumber ?? '',
+      Disabled: w.disabled ? 'Yes' : 'No',
+      Category: w.vbWorkerType ?? 'Unskilled',
+      'eKYC Status': isEkycDone(w.ekycStatus) ? 'Done' : 'Pending',
+      'eKYC Done By': w.ekycDoneBy ?? '',
+      'eKYC Done on': w.ekycDoneOn ?? '',
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -313,7 +455,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
     villageFilter !== 'ALL' ||
     typeFilter !== 'ALL' ||
     ekycFilter !== 'ALL' ||
-    hofFilter !== 'ALL' ||
+    casteFilter !== 'ALL' ||
     search.trim() !== '';
 
   return (
@@ -374,6 +516,14 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
 
           <button
             type="button"
+            onClick={openBulkModal}
+            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-xs"
+          >
+            <Upload className="w-4 h-4" /> Bulk Upload
+          </button>
+
+          <button
+            type="button"
             onClick={openNew}
             className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-xs sm:text-sm shadow-xs"
           >
@@ -383,10 +533,26 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
         </div>
       </div>
 
+      {importNotice && (
+        <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {importNotice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setImportNotice('')}
+            className="text-emerald-700 hover:text-emerald-900 font-bold px-2"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard
-          label="Total Job Card Workers"
+          label="Total Applicants"
           value={String(stats.total)}
           sub={`Skilled: ${stats.skilled} • Unskilled: ${stats.unskilled}`}
           icon={<Users className="w-5 h-5" />}
@@ -411,10 +577,10 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
           tone={stats.ekycPending > 0 ? 'amber' : 'emerald'}
         />
         <StatCard
-          label="Head of Family (Yes)"
-          value={String(stats.hofYes)}
-          sub="Registered HOF cards"
-          icon={<UserCheck className="w-5 h-5" />}
+          label="Job Cards / Divyang"
+          value={String(stats.uniqueJobCards)}
+          sub={`Disabled (Yes): ${stats.disabledCount}`}
+          icon={<IdCard className="w-5 h-5" />}
           tone="indigo"
         />
       </div>
@@ -431,7 +597,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Worker Naam, Job Card No., Village..."
+            placeholder="Search Applicant, HOH, Father/Husband, Job Card..."
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:ring-2 focus:ring-orange-500 outline-none"
           />
         </div>
@@ -460,7 +626,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
           }}
           className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
         >
-          <option value="ALL">All Worker Types</option>
+          <option value="ALL">All Categories</option>
           <option value="Skilled">Skilled</option>
           <option value="Unskilled">Unskilled</option>
         </select>
@@ -468,28 +634,31 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
         <select
           value={ekycFilter}
           onChange={(e) => {
-            setEkycFilter(e.target.value as EkycStatus | 'ALL');
+            setEkycFilter(e.target.value as 'ALL' | 'Done' | 'Pending');
             setMobileFiltersOpen(false);
           }}
           className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
         >
           <option value="ALL">All eKYC Status</option>
-          <option value="eKYC Done">eKYC Done</option>
+          <option value="Done">Done</option>
           <option value="Pending">Pending</option>
         </select>
 
         <div className="flex gap-1.5">
           <select
-            value={hofFilter}
+            value={casteFilter}
             onChange={(e) => {
-              setHofFilter(e.target.value as 'ALL' | 'YES' | 'NO');
+              setCasteFilter(e.target.value as WorkerCaste | 'ALL');
               setMobileFiltersOpen(false);
             }}
             className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
           >
-            <option value="ALL">HOF: All</option>
-            <option value="YES">HOF: Yes</option>
-            <option value="NO">HOF: No</option>
+            <option value="ALL">Caste: All</option>
+            {VB_CASTES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
           </select>
           {hasActiveFilters && (
             <button
@@ -498,7 +667,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
                 setVillageFilter('ALL');
                 setTypeFilter('ALL');
                 setEkycFilter('ALL');
-                setHofFilter('ALL');
+                setCasteFilter('ALL');
                 setSearch('');
                 setMobileFiltersOpen(false);
               }}
@@ -512,14 +681,23 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
 
       {/* List / Table */}
       {filteredWorkers.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
+        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
           <IdCard className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="text-sm font-semibold text-slate-700">
             No VB-GRAM-G workers registered yet
           </p>
           <p className="text-xs text-slate-500">
-            Click &quot;Add VB-GRAM-G Worker&quot; to register Job Card workers for VB-GRAM-G projects.
+            Add workers individually or upload an Excel / CSV sheet using the template.
           </p>
+          <div className="hidden sm:flex items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={openBulkModal}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700"
+            >
+              <Upload className="w-3.5 h-3.5" /> Bulk Upload Excel/CSV
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -529,38 +707,45 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-orange-50/70 border-b border-orange-100 text-slate-700 whitespace-nowrap">
-                      <th className="py-3 px-3 font-bold">SN</th>
-                      <th className="py-3 px-3 font-bold">Village</th>
-                      <th className="py-3 px-3 font-bold">Ward No.</th>
-                      <th className="py-3 px-3 font-bold">Job Card Number</th>
-                      <th className="py-3 px-3 font-bold">Worker Naam</th>
-                      <th className="py-3 px-3 font-bold">Worker Type</th>
-                      <th className="py-3 px-3 font-bold">eKYC Status</th>
-                      <th className="py-3 px-3 font-bold text-center">Head of the Family</th>
-                      <th className="py-3 px-3 font-bold text-right">Actions</th>
+                      <th className="py-3 px-2.5 font-bold">SN</th>
+                      <th className="py-3 px-2.5 font-bold">Village</th>
+                      <th className="py-3 px-2.5 font-bold">Ward</th>
+                      <th className="py-3 px-2.5 font-bold">Head of HouseHold - Name</th>
+                      <th className="py-3 px-2.5 font-bold">Caste</th>
+                      <th className="py-3 px-2.5 font-bold">Name of Applicant</th>
+                      <th className="py-3 px-2.5 font-bold">Father/Husband Name</th>
+                      <th className="py-3 px-2.5 font-bold">Gender</th>
+                      <th className="py-3 px-2.5 font-bold">Job card number</th>
+                      <th className="py-3 px-2.5 font-bold text-center">Disabled</th>
+                      <th className="py-3 px-2.5 font-bold">Category</th>
+                      <th className="py-3 px-2.5 font-bold">eKYC Status</th>
+                      <th className="py-3 px-2.5 font-bold">eKYC Done By</th>
+                      <th className="py-3 px-2.5 font-bold">eKYC Done on</th>
+                      <th className="py-3 px-2.5 font-bold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredWorkers.map((w, idx) => {
                       const wType: VbGramWorkerType =
                         w.vbWorkerType === 'Skilled' ? 'Skilled' : 'Unskilled';
-                      const wEkyc: EkycStatus =
-                        w.ekycStatus === 'eKYC Done' ? 'eKYC Done' : 'Pending';
+                      const done = isEkycDone(w.ekycStatus);
+                      const hohDisplay = w.headOfHouseholdName || (w.headOfFamily ? w.name : '—');
                       return (
                         <tr key={w.id} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-2.5 px-3 text-slate-400 font-semibold">{idx + 1}</td>
-                          <td className="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">
+                          <td className="py-2.5 px-2.5 text-slate-400 font-semibold">{idx + 1}</td>
+                          <td className="py-2.5 px-2.5 font-semibold text-slate-800 whitespace-nowrap">
                             {w.village || '—'}
                           </td>
-                          <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                          <td className="py-2.5 px-2.5 text-slate-600 whitespace-nowrap">
                             {w.ward || '—'}
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap">
-                            <span className="font-mono text-[11px] font-bold bg-slate-100 text-slate-800 px-2 py-0.5 rounded border border-slate-200">
-                              {w.jobCardNumber || '—'}
-                            </span>
+                          <td className="py-2.5 px-2.5 text-slate-700 whitespace-nowrap">
+                            {hohDisplay}
                           </td>
-                          <td className="py-2.5 px-3">
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            {w.caste ? <Badge tone="slate">{w.caste}</Badge> : '—'}
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => onOpenHistory(w)}
@@ -569,20 +754,37 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
                               {w.name}
                             </button>
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap">
+                          <td className="py-2.5 px-2.5 text-slate-600 whitespace-nowrap">
+                            {w.fatherHusbandName || '—'}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-slate-700 whitespace-nowrap">
+                            {w.gender || '—'}
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            <span className="font-mono text-[11px] font-bold bg-slate-100 text-slate-800 px-2 py-0.5 rounded border border-slate-200">
+                              {w.jobCardNumber || '—'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
+                            <Badge tone={w.disabled ? 'rose' : 'slate'}>
+                              {w.disabled ? 'Yes' : 'No'}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
                             <Badge tone={wType === 'Skilled' ? 'indigo' : 'sky'}>{wType}</Badge>
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap">
-                            <Badge tone={wEkyc === 'eKYC Done' ? 'emerald' : 'amber'}>
-                              {wEkyc}
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            <Badge tone={done ? 'emerald' : 'amber'}>
+                              {done ? 'Done' : 'Pending'}
                             </Badge>
                           </td>
-                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                            <Badge tone={w.headOfFamily ? 'emerald' : 'slate'}>
-                              {w.headOfFamily ? 'Yes' : 'No'}
-                            </Badge>
+                          <td className="py-2.5 px-2.5 text-slate-600 whitespace-nowrap">
+                            {w.ekycDoneBy || '—'}
                           </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-2.5 text-slate-600 whitespace-nowrap font-mono text-[11px]">
+                            {w.ekycDoneOn || '—'}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
@@ -629,8 +831,8 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
             {filteredWorkers.map((w) => {
               const wType: VbGramWorkerType =
                 w.vbWorkerType === 'Skilled' ? 'Skilled' : 'Unskilled';
-              const wEkyc: EkycStatus =
-                w.ekycStatus === 'eKYC Done' ? 'eKYC Done' : 'Pending';
+              const done = isEkycDone(w.ekycStatus);
+              const hohDisplay = w.headOfHouseholdName || (w.headOfFamily ? w.name : '—');
               return (
                 <div
                   key={w.id}
@@ -643,9 +845,23 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
                           {w.jobCardNumber || 'No Job Card'}
                         </span>
                         <Badge tone={wType === 'Skilled' ? 'indigo' : 'sky'}>{wType}</Badge>
-                        <Badge tone={wEkyc === 'eKYC Done' ? 'emerald' : 'amber'}>{wEkyc}</Badge>
+                        <Badge tone={done ? 'emerald' : 'amber'}>
+                          eKYC: {done ? 'Done' : 'Pending'}
+                        </Badge>
+                        {w.disabled && <Badge tone="rose">Disabled: Yes</Badge>}
                       </div>
                       <h4 className="font-bold text-slate-900 text-base mt-1.5">{w.name}</h4>
+                      {(w.fatherHusbandName || w.gender || w.caste) && (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {[
+                            w.fatherHusbandName ? `C/o ${w.fatherHusbandName}` : null,
+                            w.gender,
+                            w.caste,
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
@@ -665,7 +881,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-2.5 text-xs border border-slate-100">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 rounded-xl p-2.5 text-xs border border-slate-100">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">
                         Village
@@ -674,17 +890,27 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
                     </div>
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                        Ward No.
+                        Ward
                       </span>
                       <span className="font-semibold text-slate-800">{w.ward || '—'}</span>
                     </div>
-                    <div className="text-right">
+                    <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                        Head of Family
+                        Head of Household
                       </span>
-                      <Badge tone={w.headOfFamily ? 'emerald' : 'slate'}>
-                        {w.headOfFamily ? 'Yes' : 'No'}
-                      </Badge>
+                      <span className="font-semibold text-slate-800">{hohDisplay}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                        eKYC Info
+                      </span>
+                      <span className="font-semibold text-slate-700">
+                        {w.ekycDoneBy || w.ekycDoneOn
+                          ? [w.ekycDoneBy, w.ekycDoneOn].filter(Boolean).join(' • ')
+                          : done
+                          ? 'Done'
+                          : 'Pending'}
+                      </span>
                     </div>
                   </div>
 
@@ -704,13 +930,13 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
         </>
       )}
 
-      {/* Add / Edit VB-GRAM-G Worker Modal */}
+      {/* Add / Edit VB-GRAM-G Worker Modal (13 exact fields) */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingId ? 'Edit VB-GRAM-G Worker' : 'Add VB-GRAM-G Job Card Worker'}
-        subtitle="Village, Ward, Job Card Number, Worker Naam, Type, eKYC & Head of Family"
-        maxWidth="max-w-xl"
+        title={editingId ? 'Edit VB-GRAM-G Worker' : 'Add VB-GRAM-G Worker'}
+        subtitle="Register applicant details, Job Card, Caste, Category & eKYC verification"
+        maxWidth="max-w-2xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && (
@@ -719,7 +945,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
             </div>
           )}
 
-          {/* Village & Ward No. */}
+          {/* 1. Village & 2. Dependent Ward */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between mb-1">
@@ -779,7 +1005,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700">Ward No.</label>
+                <label className="block text-xs font-semibold text-slate-700">Ward</label>
                 {form.village && (
                   <div className="flex items-center gap-2">
                     <button
@@ -827,7 +1053,7 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white disabled:bg-slate-100"
                 >
                   <option value="">
-                    {form.village ? 'Select Ward No.' : 'Select Village First'}
+                    {form.village ? 'Select Ward' : 'Select Village First'}
                   </option>
                   {availableWardsForVillage.map((w) => (
                     <option key={w} value={w}>
@@ -839,11 +1065,85 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
             </div>
           </div>
 
-          {/* Job Card Number & Worker Naam */}
+          {/* 3. Head of HouseHold - Name & 4. Caste */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Head of HouseHold - Name
+              </label>
+              <input
+                type="text"
+                value={form.headOfHouseholdName}
+                onChange={(e) => setForm({ ...form, headOfHouseholdName: e.target.value })}
+                placeholder="Enter Head of Household Name"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Caste *</label>
+              <select
+                value={form.caste}
+                onChange={(e) => setForm({ ...form, caste: e.target.value as WorkerCaste })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-semibold"
+              >
+                {VB_CASTES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* 5. Name of Applicant & 6. Father/Husband Name */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Job Card Number *
+                Name of Applicant *
+              </label>
+              <input
+                type="text"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Enter Applicant Full Name"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Father/Husband Name
+              </label>
+              <input
+                type="text"
+                value={form.fatherHusbandName}
+                onChange={(e) => setForm({ ...form, fatherHusbandName: e.target.value })}
+                placeholder="Enter Father or Husband Name"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+          </div>
+
+          {/* 7. Gender, 8. Job card number, 9. Disabled */}
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Gender *</label>
+              <select
+                value={form.gender}
+                onChange={(e) => setForm({ ...form, gender: e.target.value as WorkerGender })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-semibold"
+              >
+                {VB_GENDERS.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Job card number *
               </label>
               <input
                 type="text"
@@ -854,27 +1154,24 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono font-bold"
               />
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Worker Naam (Worker Name) *
-              </label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Enter Worker Full Name"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Disabled *</label>
+              <select
+                value={form.disabled ? 'Yes' : 'No'}
+                onChange={(e) => setForm({ ...form, disabled: e.target.value === 'Yes' })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-semibold"
+              >
+                <option value="No">No</option>
+                <option value="Yes">Yes</option>
+              </select>
             </div>
           </div>
 
-          {/* Worker Type, eKYC Status, Head of the Family */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* 10. Category, 11. eKYC Status, 12. eKYC Done By, 13. eKYC Done on */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Worker Type *
-              </label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
               <select
                 value={form.vbWorkerType}
                 onChange={(e) =>
@@ -893,26 +1190,44 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
               </label>
               <select
                 value={form.ekycStatus}
-                onChange={(e) => setForm({ ...form, ekycStatus: e.target.value as EkycStatus })}
+                onChange={(e) => {
+                  const next = e.target.value as 'Done' | 'Pending';
+                  setForm((prev) => ({
+                    ...prev,
+                    ekycStatus: next,
+                    ekycDoneOn: next === 'Done' && !prev.ekycDoneOn ? getTodayISO() : prev.ekycDoneOn,
+                  }));
+                }}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-semibold"
               >
-                <option value="eKYC Done">eKYC Done</option>
+                <option value="Done">Done</option>
                 <option value="Pending">Pending</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Head of the Family *
+                eKYC Done By
               </label>
-              <select
-                value={form.headOfFamily ? 'Yes' : 'No'}
-                onChange={(e) => setForm({ ...form, headOfFamily: e.target.value === 'Yes' })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-semibold"
-              >
-                <option value="Yes">Yes</option>
-                <option value="No">No</option>
-              </select>
+              <input
+                type="text"
+                value={form.ekycDoneBy}
+                onChange={(e) => setForm({ ...form, ekycDoneBy: e.target.value })}
+                placeholder="Verifier / Officer Name"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                eKYC Done on
+              </label>
+              <input
+                type="date"
+                value={form.ekycDoneOn}
+                onChange={(e) => setForm({ ...form, ekycDoneOn: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
             </div>
           </div>
 
@@ -932,6 +1247,230 @@ export const VbGramWorkersSection: React.FC<VbGramWorkersSectionProps> = ({
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Bulk Upload VB-GRAM-G Workers Modal */}
+      <Modal
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        title="Bulk Upload VB-GRAM-G Workers"
+        subtitle="Download Excel/CSV template with exact 13 fields, fill worker records, and upload"
+        maxWidth="max-w-5xl"
+      >
+        <div className="space-y-4">
+          {/* Step 1: Download Template */}
+          <div className="bg-orange-50/70 border border-orange-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <FileSpreadsheet className="w-4 h-4 text-orange-600" />
+                Step 1: Download Official Bulk Upload Template
+              </p>
+              <p className="text-[11px] text-slate-600">
+                Includes all 13 columns: Village, Ward, Head of HouseHold - Name, Caste, Name of
+                Applicant, Father/Husband Name, Gender, Job card number, Disabled, Category, eKYC
+                Status, eKYC Done By, eKYC Done on
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => downloadVbWorkerTemplate('xlsx')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+              >
+                <Download className="w-3.5 h-3.5" /> Excel Template (.xlsx)
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadVbWorkerTemplate('csv')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold"
+              >
+                <Download className="w-3.5 h-3.5" /> CSV
+              </button>
+            </div>
+          </div>
+
+          {/* Step 2: Upload & Duplicate Mode */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+            <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={handleBulkFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={bulkParsing}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold shadow-xs disabled:opacity-60"
+              >
+                <Upload className="w-4 h-4" />
+                {bulkParsing ? 'Reading File...' : bulkFileName ? 'Choose Different File' : 'Upload Excel / CSV File'}
+              </button>
+              {bulkFileName && (
+                <span className="text-xs font-semibold text-slate-700">
+                  Selected: <span className="font-mono text-slate-900">{bulkFileName}</span>
+                </span>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                If Job Card + Applicant already exists
+              </label>
+              <select
+                value={bulkMode}
+                onChange={(e) => setBulkMode(e.target.value as 'upsert' | 'skipDuplicates')}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+              >
+                <option value="upsert">Update Existing &amp; Add New</option>
+                <option value="skipDuplicates">Skip Duplicates (Add New Only)</option>
+              </select>
+            </div>
+          </div>
+
+          {bulkError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              {bulkError}
+            </div>
+          )}
+
+          {/* Step 3: Preview Parsed Rows */}
+          {bulkRows.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <Badge tone="slate">Total Rows: {bulkRows.length}</Badge>
+                  <Badge tone="emerald">Valid: {validBulkCount}</Badge>
+                  {invalidBulkCount > 0 && (
+                    <Badge tone="rose">Invalid (Skipped): {invalidBulkCount}</Badge>
+                  )}
+                </div>
+                <span className="text-slate-600 font-semibold">
+                  Selected to Import: <strong className="text-slate-900">{selectedBulkWorkers.length}</strong>
+                </span>
+              </div>
+
+              <div className="max-h-72 overflow-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-[11px] border-collapse">
+                  <thead className="sticky top-0 bg-slate-100 text-slate-700 z-10 whitespace-nowrap">
+                    <tr>
+                      <th className="py-2 px-2.5">
+                        <input
+                          type="checkbox"
+                          checked={
+                            validBulkCount > 0 && selectedBulkWorkers.length === validBulkCount
+                          }
+                          onChange={(e) => {
+                            const next: Record<number, boolean> = {};
+                            for (const r of bulkRows) {
+                              if (r.valid) next[r.rowNumber] = e.target.checked;
+                            }
+                            setBulkSelected(next);
+                          }}
+                        />
+                      </th>
+                      <th className="py-2 px-2 font-bold">Row</th>
+                      <th className="py-2 px-2 font-bold">Village / Ward</th>
+                      <th className="py-2 px-2 font-bold">Applicant &amp; HOH</th>
+                      <th className="py-2 px-2 font-bold">Father/Husband</th>
+                      <th className="py-2 px-2 font-bold">Caste / Gender</th>
+                      <th className="py-2 px-2 font-bold">Job Card</th>
+                      <th className="py-2 px-2 font-bold">Cat / Dis</th>
+                      <th className="py-2 px-2 font-bold">eKYC</th>
+                      <th className="py-2 px-2 font-bold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {bulkRows.map((row) => (
+                      <tr
+                        key={row.rowNumber}
+                        className={row.valid ? 'hover:bg-slate-50' : 'bg-rose-50/70'}
+                      >
+                        <td className="py-1.5 px-2.5">
+                          <input
+                            type="checkbox"
+                            disabled={!row.valid}
+                            checked={Boolean(bulkSelected[row.rowNumber])}
+                            onChange={(e) =>
+                              setBulkSelected((prev) => ({
+                                ...prev,
+                                [row.rowNumber]: e.target.checked,
+                              }))
+                            }
+                          />
+                        </td>
+                        <td className="py-1.5 px-2 font-mono text-slate-500">#{row.rowNumber}</td>
+                        <td className="py-1.5 px-2 whitespace-nowrap">
+                          {row.worker.village || '—'}
+                          {row.worker.ward ? ` (${row.worker.ward})` : ''}
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <div className="font-bold text-slate-900">{row.worker.name || '—'}</div>
+                          {row.worker.headOfHouseholdName && (
+                            <div className="text-[10px] text-slate-500">
+                              HOH: {row.worker.headOfHouseholdName}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-1.5 px-2 text-slate-600">
+                          {row.worker.fatherHusbandName || '—'}
+                        </td>
+                        <td className="py-1.5 px-2 whitespace-nowrap">
+                          {row.worker.caste} • {row.worker.gender}
+                        </td>
+                        <td className="py-1.5 px-2 font-mono font-semibold whitespace-nowrap">
+                          {row.worker.jobCardNumber || '—'}
+                        </td>
+                        <td className="py-1.5 px-2 whitespace-nowrap">
+                          {row.worker.vbWorkerType}
+                          {row.worker.disabled ? ' • Disabled' : ''}
+                        </td>
+                        <td className="py-1.5 px-2 whitespace-nowrap">
+                          <Badge tone={row.worker.ekycStatus === 'Done' ? 'emerald' : 'amber'}>
+                            {row.worker.ekycStatus}
+                          </Badge>
+                          {row.worker.ekycDoneBy && (
+                            <div className="text-[10px] text-slate-500">{row.worker.ekycDoneBy}</div>
+                          )}
+                        </td>
+                        <td className="py-1.5 px-2">
+                          {row.valid ? (
+                            <span className="text-emerald-700 font-bold">Ready</span>
+                          ) : (
+                            <span className="text-rose-700 font-semibold">
+                              {row.errors.join(', ')}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setBulkOpen(false)}
+              className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={selectedBulkWorkers.length === 0}
+              onClick={handleConfirmBulkImport}
+              className="px-5 py-2 rounded-xl text-sm font-bold bg-orange-600 hover:bg-orange-700 text-white disabled:opacity-50"
+            >
+              Import {selectedBulkWorkers.length} Workers
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

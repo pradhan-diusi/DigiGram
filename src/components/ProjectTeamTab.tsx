@@ -11,12 +11,13 @@ import {
 } from 'lucide-react';
 import type {
   DigiGramData,
-  EkycStatus,
   PaymentMode,
   Project,
   ProjectAssignment,
   VbGramWorkerType,
   Worker,
+  WorkerCaste,
+  WorkerGender,
   WorkerPayment,
   WorkerRole,
 } from '../types';
@@ -24,7 +25,8 @@ import { computeWorkerLedger } from '../utils/calculations';
 import { formatINR, getTodayISO } from '../utils/format';
 import { getDropdownOptions, getVillageWardOptions } from '../utils/lists';
 import { sanitizeIntegerInput } from '../utils/validation';
-import { isVbGramProject, isVbGramWorker } from '../utils/workers';
+import { VB_CASTES, VB_GENDERS } from '../utils/vbWorkerImport';
+import { isEkycDone, isVbGramProject, isVbGramWorker } from '../utils/workers';
 import { Badge, Modal } from './ui/Primitives';
 
 interface ProjectTeamTabProps {
@@ -79,19 +81,31 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
   const [quickVbForm, setQuickVbForm] = useState<{
     village: string;
     ward: string;
-    jobCardNumber: string;
+    headOfHouseholdName: string;
+    caste: WorkerCaste;
     name: string;
+    fatherHusbandName: string;
+    gender: WorkerGender;
+    jobCardNumber: string;
+    disabled: boolean;
     vbWorkerType: VbGramWorkerType;
-    ekycStatus: EkycStatus;
-    headOfFamily: boolean;
+    ekycStatus: 'Done' | 'Pending';
+    ekycDoneBy: string;
+    ekycDoneOn: string;
   }>({
     village: project.village || 'Diusi',
     ward: project.ward || '',
-    jobCardNumber: '',
+    headOfHouseholdName: '',
+    caste: 'General',
     name: '',
+    fatherHusbandName: '',
+    gender: 'Male',
+    jobCardNumber: '',
+    disabled: false,
     vbWorkerType: 'Unskilled',
     ekycStatus: 'Pending',
-    headOfFamily: false,
+    ekycDoneBy: '',
+    ekycDoneOn: '',
   });
 
   // Pay Wage Modal
@@ -177,6 +191,8 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
           w.role.toLowerCase().includes(q) ||
           w.phone.toLowerCase().includes(q) ||
           (w.jobCardNumber ?? '').toLowerCase().includes(q) ||
+          (w.headOfHouseholdName ?? '').toLowerCase().includes(q) ||
+          (w.fatherHusbandName ?? '').toLowerCase().includes(q) ||
           (w.village ?? '').toLowerCase().includes(q) ||
           (w.ward ?? '').toLowerCase().includes(q)
         );
@@ -205,9 +221,11 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
       if (!quickVbForm.name.trim() || !quickVbForm.jobCardNumber.trim()) return;
       const village = quickVbForm.village.trim();
       const ward = quickVbForm.ward.trim();
+      const cleanName = quickVbForm.name.trim();
+      const cleanHoh = quickVbForm.headOfHouseholdName.trim();
       const created = onAddWorker({
         workerCategory: 'vb-gram-g',
-        name: quickVbForm.name.trim(),
+        name: cleanName,
         phone: '',
         role: quickVbForm.vbWorkerType,
         defaultDailyWage: 0,
@@ -215,10 +233,17 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
         ward,
         villageOrWard: village && ward ? `${village} (${ward})` : village || ward,
         upiOrBank: '',
+        headOfHouseholdName: cleanHoh,
+        caste: quickVbForm.caste,
+        fatherHusbandName: quickVbForm.fatherHusbandName.trim(),
+        gender: quickVbForm.gender,
         jobCardNumber: quickVbForm.jobCardNumber.trim(),
+        disabled: quickVbForm.disabled,
         vbWorkerType: quickVbForm.vbWorkerType,
         ekycStatus: quickVbForm.ekycStatus,
-        headOfFamily: quickVbForm.headOfFamily,
+        ekycDoneBy: quickVbForm.ekycDoneBy.trim(),
+        ekycDoneOn: quickVbForm.ekycDoneOn.trim(),
+        headOfFamily: cleanHoh !== '' && cleanHoh.toLowerCase() === cleanName.toLowerCase(),
         assignedProjectIds: [project.id],
         active: true,
       });
@@ -231,11 +256,17 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
       setQuickVbForm({
         village: project.village || 'Diusi',
         ward: project.ward || '',
-        jobCardNumber: '',
+        headOfHouseholdName: '',
+        caste: 'General',
         name: '',
+        fatherHusbandName: '',
+        gender: 'Male',
+        jobCardNumber: '',
+        disabled: false,
         vbWorkerType: 'Unskilled',
         ekycStatus: 'Pending',
-        headOfFamily: false,
+        ekycDoneBy: '',
+        ekycDoneOn: '',
       });
       setQuickAddOpen(false);
       return;
@@ -359,13 +390,16 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                     </h4>
                     <Badge tone="indigo">{assignment.role}</Badge>
                     {isVbGramWorker(worker) && worker.ekycStatus && (
-                      <Badge tone={worker.ekycStatus === 'eKYC Done' ? 'emerald' : 'amber'}>
-                        {worker.ekycStatus}
+                      <Badge tone={isEkycDone(worker.ekycStatus) ? 'emerald' : 'amber'}>
+                        eKYC: {isEkycDone(worker.ekycStatus) ? 'Done' : 'Pending'}
                       </Badge>
                     )}
-                    {isVbGramWorker(worker) && (
-                      <Badge tone={worker.headOfFamily ? 'sky' : 'slate'}>
-                        HOF: {worker.headOfFamily ? 'Yes' : 'No'}
+                    {isVbGramWorker(worker) && worker.disabled && (
+                      <Badge tone="rose">Disabled</Badge>
+                    )}
+                    {isVbGramWorker(worker) && (worker.headOfHouseholdName || worker.headOfFamily) && (
+                      <Badge tone="sky">
+                        HOH: {worker.headOfHouseholdName || worker.name}
                       </Badge>
                     )}
                   </div>
@@ -539,7 +573,7 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                   onChange={(e) => setQuickVbForm({ ...quickVbForm, ward: e.target.value })}
                   className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
                 >
-                  <option value="">Select Ward No.</option>
+                  <option value="">Select Ward</option>
                   {quickVbWards.map((w) => (
                     <option key={w} value={w}>
                       {w}
@@ -548,62 +582,129 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                 </select>
                 <input
                   type="text"
+                  placeholder="Head of HouseHold - Name"
+                  value={quickVbForm.headOfHouseholdName}
+                  onChange={(e) =>
+                    setQuickVbForm({ ...quickVbForm, headOfHouseholdName: e.target.value })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                />
+                <input
+                  type="text"
                   required
-                  placeholder="Job Card Number *"
+                  placeholder="Name of Applicant *"
+                  value={quickVbForm.name}
+                  onChange={(e) => setQuickVbForm({ ...quickVbForm, name: e.target.value })}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Father/Husband Name"
+                  value={quickVbForm.fatherHusbandName}
+                  onChange={(e) =>
+                    setQuickVbForm({ ...quickVbForm, fatherHusbandName: e.target.value })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="Job card number *"
                   value={quickVbForm.jobCardNumber}
                   onChange={(e) =>
                     setQuickVbForm({ ...quickVbForm, jobCardNumber: e.target.value })
                   }
                   className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-mono"
                 />
-                <input
-                  type="text"
-                  required
-                  placeholder="Worker Naam *"
-                  value={quickVbForm.name}
-                  onChange={(e) => setQuickVbForm({ ...quickVbForm, name: e.target.value })}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                />
-                <select
-                  value={quickVbForm.vbWorkerType}
-                  onChange={(e) =>
-                    setQuickVbForm({
-                      ...quickVbForm,
-                      vbWorkerType: e.target.value as VbGramWorkerType,
-                    })
-                  }
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                >
-                  <option value="Skilled">Skilled</option>
-                  <option value="Unskilled">Unskilled</option>
-                </select>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <select
+                    value={quickVbForm.caste}
+                    onChange={(e) =>
+                      setQuickVbForm({ ...quickVbForm, caste: e.target.value as WorkerCaste })
+                    }
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    {VB_CASTES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={quickVbForm.gender}
+                    onChange={(e) =>
+                      setQuickVbForm({ ...quickVbForm, gender: e.target.value as WorkerGender })
+                    }
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    {VB_GENDERS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={quickVbForm.disabled ? 'Yes' : 'No'}
+                    onChange={(e) =>
+                      setQuickVbForm({ ...quickVbForm, disabled: e.target.value === 'Yes' })
+                    }
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    <option value="No">Dis: No</option>
+                    <option value="Yes">Dis: Yes</option>
+                  </select>
+                </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <select
-                    value={quickVbForm.ekycStatus}
+                    value={quickVbForm.vbWorkerType}
                     onChange={(e) =>
                       setQuickVbForm({
                         ...quickVbForm,
-                        ekycStatus: e.target.value as EkycStatus,
+                        vbWorkerType: e.target.value as VbGramWorkerType,
                       })
                     }
                     className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
                   >
-                    <option value="eKYC Done">eKYC Done</option>
-                    <option value="Pending">Pending</option>
+                    <option value="Skilled">Skilled</option>
+                    <option value="Unskilled">Unskilled</option>
                   </select>
                   <select
-                    value={quickVbForm.headOfFamily ? 'Yes' : 'No'}
-                    onChange={(e) =>
+                    value={quickVbForm.ekycStatus}
+                    onChange={(e) => {
+                      const next = e.target.value as 'Done' | 'Pending';
                       setQuickVbForm({
                         ...quickVbForm,
-                        headOfFamily: e.target.value === 'Yes',
-                      })
-                    }
+                        ekycStatus: next,
+                        ekycDoneOn:
+                          next === 'Done' && !quickVbForm.ekycDoneOn
+                            ? getTodayISO()
+                            : quickVbForm.ekycDoneOn,
+                      });
+                    }}
                     className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
                   >
-                    <option value="Yes">HOF: Yes</option>
-                    <option value="No">HOF: No</option>
+                    <option value="Done">eKYC: Done</option>
+                    <option value="Pending">eKYC: Pending</option>
                   </select>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="eKYC Done By"
+                    value={quickVbForm.ekycDoneBy}
+                    onChange={(e) =>
+                      setQuickVbForm({ ...quickVbForm, ekycDoneBy: e.target.value })
+                    }
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  />
+                  <input
+                    type="date"
+                    value={quickVbForm.ekycDoneOn}
+                    onChange={(e) =>
+                      setQuickVbForm({ ...quickVbForm, ekycDoneOn: e.target.value })
+                    }
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  />
                 </div>
                 <button
                   type="submit"
@@ -705,13 +806,16 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                         <span className="font-bold text-sm text-slate-900">{w.name}</span>
                         <Badge tone="indigo">{roleLabel}</Badge>
                         {isVbProject && w.ekycStatus && (
-                          <Badge tone={w.ekycStatus === 'eKYC Done' ? 'emerald' : 'amber'}>
-                            {w.ekycStatus}
+                          <Badge tone={isEkycDone(w.ekycStatus) ? 'emerald' : 'amber'}>
+                            eKYC: {isEkycDone(w.ekycStatus) ? 'Done' : 'Pending'}
                           </Badge>
                         )}
-                        {isVbProject && (
-                          <Badge tone={w.headOfFamily ? 'sky' : 'slate'}>
-                            HOF: {w.headOfFamily ? 'Yes' : 'No'}
+                        {isVbProject && w.disabled && (
+                          <Badge tone="rose">Disabled</Badge>
+                        )}
+                        {isVbProject && (w.headOfHouseholdName || w.headOfFamily) && (
+                          <Badge tone="sky">
+                            HOH: {w.headOfHouseholdName || w.name}
                           </Badge>
                         )}
                       </div>

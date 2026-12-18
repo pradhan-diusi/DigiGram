@@ -689,6 +689,11 @@ function AppContent() {
                 <WorkersMasterView
                   data={store.data}
                   onAddWorker={guardPerm('workers.manage', store.addWorker)}
+                  onImportVbWorkersBulk={guardPerm(
+                    'workers.manage',
+                    store.importVbWorkersBulk,
+                    { added: 0, updated: 0 }
+                  )}
                   onUpdateWorker={guardPerm('workers.manage', store.updateWorker)}
                   onDeleteWorker={guardedDeleteWorker}
                   onAddWorkerPayment={guardPerm('payments.manage', store.addWorkerPayment)}

@@ -4,6 +4,10 @@ export function isVbGramWorker(worker: Worker): boolean {
   return worker.workerCategory === 'vb-gram-g';
 }
 
+export function isEkycDone(status?: string): boolean {
+  return status === 'Done' || status === 'eKYC Done';
+}
+
 /**
  * Returns true when a project originates from a VB-GRAM-G Work Plan or scheme.
  */
